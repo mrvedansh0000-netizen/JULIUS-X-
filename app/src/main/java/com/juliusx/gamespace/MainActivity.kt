@@ -57,9 +57,7 @@ class MainActivity : AppCompatActivity() {
         tvDetectedGames.text = if (games.isEmpty()) {
             "No games auto-detected yet."
         } else {
-            "Detected Games (${games.size}):
-" + games.joinToString("
-") { "• $it" }
+            "Detected Games (${games.size}):\n" + games.joinToString("\n") { "• $it" }
         }
 
         btnStartEngine.setOnClickListener {

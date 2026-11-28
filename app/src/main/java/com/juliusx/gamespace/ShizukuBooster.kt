@@ -31,7 +31,14 @@ object ShizukuBooster {
     private fun runCommand(cmd: String) {
         if (!isShizukuReady()) return
         try {
-            val process = Shizuku.newProcess(arrayOf("sh", "-c", cmd), null, null)
+            val method = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            )
+            method.isAccessible = true
+            val process = method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
             process.waitFor()
         } catch (e: Exception) {
             e.printStackTrace()
