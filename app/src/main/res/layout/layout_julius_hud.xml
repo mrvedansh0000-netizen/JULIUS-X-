@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content">
+
+    <!-- Collapsed Side-Edge FPS Pill (drag up/down or tap to open Game Space Deck) -->
+    <TextView
+        android:id="@+id/tvEdgePill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="#E60B0C10"
+        android:fontFamily="monospace"
+        android:paddingLeft="12dp"
+        android:paddingTop="8dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="8dp"
+        android:text="60 FPS ◂ RISE"
+        android:textColor="#FF2E4C"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <!-- Expanded RedMagic-Style Game Space Deck -->
+    <LinearLayout
+        android:id="@+id/panelGameSpace"
+        android:layout_width="240dp"
+        android:layout_height="wrap_content"
+        android:background="#F00B0C10"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvHudFps"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="JULIUS X | 60 FPS"
+                android:textColor="#FF2E4C"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnCollapseDeck"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#181A22"
+                android:paddingLeft="8dp"
+                android:paddingTop="4dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="4dp"
+                android:text="HIDE ▸"
+                android:textColor="#F4F4F5"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvHudHealth"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:text="RAM: 68% Free | 34.0°C"
+            android:textColor="#A1A1AA"
+            android:textSize="11sp" />
+
+        <!-- Performance Modes: ECO / BAL / RISE / WILD BOOST -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnModeEco"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:padding="0dp"
+                android:text="ECO"
+                android:textSize="10sp" />
+
+            <Button
+                android:id="@+id/btnModeBal"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:padding="0dp"
+                android:text="BAL"
+                android:textSize="10sp" />
+
+            <Button
+                android:id="@+id/btnModeRise"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:padding="0dp"
+                android:text="RISE"
+                android:textSize="10sp" />
+
+            <Button
+                android:id="@+id/btnModeWild"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_weight="1"
+                android:padding="0dp"
+                android:text="WILD"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <Switch
+            android:id="@+id/switchHorizonGuide"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Horizon + Circle Crosshair"
+            android:textColor="#F4F4F5"
+            android:textSize="11sp" />
+
+        <Switch
+            android:id="@+id/switchDndMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Game DND (Mute Alerts)"
+            android:textColor="#F4F4F5"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnInstantClean"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#FF2E4C"
+            android:text="ONE-TAP RAM &amp; PING CLEAN"
+            android:textColor="#FFFFFF"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>
