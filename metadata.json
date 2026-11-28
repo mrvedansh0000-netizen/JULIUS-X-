@@ -1,0 +1,8 @@
+{
+  "name": "JULIUS X",
+  "description": "Game Space Booster, Shizuku Command Engine, DPI Sensitivity Calibrator, Floating FPS HUD, and Android Studio Project Builder.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
