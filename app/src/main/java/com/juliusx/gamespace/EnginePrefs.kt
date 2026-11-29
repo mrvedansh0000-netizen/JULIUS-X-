@@ -170,6 +170,20 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("display_clarity", enabled).apply()
     }
 
+    fun isEngineMasterOn(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("engine_master_on", true)
+
+    fun setEngineMasterOn(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("engine_master_on", on).apply()
+    }
+
+    fun isAlwaysShowFloatingBar(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("always_show_floating", true)
+
+    fun setAlwaysShowFloatingBar(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("always_show_floating", enabled).apply()
+    }
+
     fun getLastCoachNote(context: Context): String =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString("last_coach_note", "Log 2-4 Body/Over hits to diagnose & auto-tune")
@@ -209,6 +223,8 @@ object EnginePrefs {
             .putBoolean("dnd_enabled", true)
             .putBoolean("auto_coach", true)
             .putBoolean("display_clarity", true)
+            .putBoolean("engine_master_on", true)
+            .putBoolean("always_show_floating", true)
             .putString("macro_level", "MAX")
             .putInt("macro_speed_ms", 75)
             .putInt("macro_lift_px", 280)

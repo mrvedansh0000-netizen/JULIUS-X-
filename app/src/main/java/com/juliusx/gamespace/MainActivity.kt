@@ -1,5 +1,8 @@
 package com.juliusx.gamespace
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.app.AppOpsManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -12,6 +15,7 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -30,6 +34,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var frameGraphView: FrameGraphView
     private lateinit var tvDetectedGames: TextView
     private lateinit var tvPocoSummary: TextView
+    private lateinit var btnMasterPower: Button
+    private lateinit var tvMasterPowerState: TextView
+    private var powerPulseAnimator: ObjectAnimator? = null
 
     private lateinit var tabEngine: View
     private lateinit var tabSens: View
@@ -73,6 +80,8 @@ class MainActivity : AppCompatActivity() {
         frameGraphView = findViewById(R.id.frameGraphView)
         tvDetectedGames = findViewById(R.id.tvDetectedGames)
         tvPocoSummary = findViewById(R.id.tvPocoSummary)
+        btnMasterPower = findViewById(R.id.btnMasterPower)
+        tvMasterPowerState = findViewById(R.id.tvMasterPowerState)
 
         updateShizukuStatus(tvShizukuStatus)
         updateMacroStatus(tvMacroStatus)
@@ -98,6 +107,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (::tvShizukuStatus.isInitialized) updateShizukuStatus(tvShizukuStatus)
         if (::tvMacroStatus.isInitialized) updateMacroStatus(tvMacroStatus)
+        if (::btnMasterPower.isInitialized) refreshMasterPowerUi()
     }
 
     private fun setupTabs() {
@@ -108,10 +118,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectTab(index: Int) {
-        tabEngine.visibility = if (index == 0) View.VISIBLE else View.GONE
-        tabSens.visibility = if (index == 1) View.VISIBLE else View.GONE
-        tabHud.visibility = if (index == 2) View.VISIBLE else View.GONE
-        tabLag.visibility = if (index == 3) View.VISIBLE else View.GONE
+        val tabs = listOf(tabEngine, tabSens, tabHud, tabLag)
+        for (i in tabs.indices) {
+            if (i == index) {
+                tabs[i].visibility = View.VISIBLE
+                tabs[i].alpha = 0f
+                tabs[i].translationY = 22f
+                tabs[i].animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(240L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            } else {
+                tabs[i].visibility = View.GONE
+            }
+        }
 
         val navs = listOf(navEngine, navSens, navHud, navLag)
         for (i in navs.indices) {
@@ -121,7 +143,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshMasterPowerUi() {
+        val isOn = EnginePrefs.isEngineMasterOn(this)
+        btnMasterPower.text = if (isOn) "JULIUS X: ON  (TAP TO TURN OFF)" else "JULIUS X: OFF  (TAP TO ACTIVATE)"
+        btnMasterPower.setBackgroundColor(Color.parseColor(if (isOn) "#FF2E4C" else "#181A22"))
+        btnMasterPower.setTextColor(Color.parseColor(if (isOn) "#FFFFFF" else "#A1A1AA"))
+        tvMasterPowerState.text = if (isOn) {
+            "ON · Game Turbo Floating Sidebar & Macro Armed"
+        } else {
+            "OFF · Floating Overlays & Services Stopped"
+        }
+        tvMasterPowerState.setTextColor(Color.parseColor(if (isOn) "#10B981" else "#A1A1AA"))
+
+        powerPulseAnimator?.cancel()
+        if (isOn) {
+            powerPulseAnimator = ObjectAnimator.ofPropertyValuesHolder(
+                btnMasterPower,
+                PropertyValuesHolder.ofFloat("scaleX", 1.0f, 1.025f),
+                PropertyValuesHolder.ofFloat("scaleY", 1.0f, 1.025f)
+            ).apply {
+                duration = 950L
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                start()
+            }
+        } else {
+            btnMasterPower.scaleX = 1.0f
+            btnMasterPower.scaleY = 1.0f
+        }
+    }
+
     private fun setupEngineTab() {
+        val btnPlayVoice = findViewById<Button>(R.id.btnPlayVoice)
+        val switchAlwaysFloating = findViewById<Switch>(R.id.switchAlwaysFloating)
         val btnConnectShizuku = findViewById<Button>(R.id.btnConnectShizuku)
         val btnEnableMacroAssist = findViewById<Button>(R.id.btnEnableMacroAssist)
         val btnQuickOneTap = findViewById<Button>(R.id.btnQuickOneTap)
@@ -140,6 +194,31 @@ class MainActivity : AppCompatActivity() {
         val btnCoachOver = findViewById<Button>(R.id.btnCoachOver)
         val btnCoachHead = findViewById<Button>(R.id.btnCoachHead)
         val switchAutoCoach = findViewById<Switch>(R.id.switchAutoCoach)
+
+        btnMasterPower.setOnClickListener {
+            val nextOn = !EnginePrefs.isEngineMasterOn(this)
+            if (nextOn) {
+                EnginePrefs.setEngineMasterOn(this, true)
+                CyberVoicePlayer.playPowerOnVoice(this)
+                startEngineService(silent = false, forceShowHud = true)
+            } else {
+                stopEngineService()
+            }
+            refreshMasterPowerUi()
+        }
+
+        btnPlayVoice.setOnClickListener {
+            CyberVoicePlayer.playStartupVoice(this)
+        }
+
+        switchAlwaysFloating.isChecked = EnginePrefs.isAlwaysShowFloatingBar(this)
+        switchAlwaysFloating.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setAlwaysShowFloatingBar(this, checked)
+            if (EnginePrefs.isEngineMasterOn(this)) {
+                startEngineService(silent = true, forceShowHud = checked)
+            }
+        }
+        refreshMasterPowerUi()
 
         fun refreshCoachCard() {
             tvCoachDiag.text = EnginePrefs.getLastCoachNote(this)
@@ -217,13 +296,16 @@ class MainActivity : AppCompatActivity() {
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
             ShizukuBooster.applyPocoM7FullBoost(this, targetPkg)
             syncAllUiFromPrefs()
-            startEngineService(silent = true)
-            tvPocoSummary.text = "ACTIVE · 440 DPI · Macro MAX (75ms) · Clarity MAX"
-            Toast.makeText(this, "POCO M7 Pro + AI Coach + Clarity Applied!", Toast.LENGTH_LONG).show()
+            CyberVoicePlayer.playPowerOnVoice(this)
+            startEngineService(silent = true, forceShowHud = true, targetGame = targetPkg)
+            tvPocoSummary.text = "ACTIVE · 440 DPI · Macro MAX (75ms) · Game Turbo ON"
+            Toast.makeText(this, "POCO M7 Pro + Floating Game Turbo Armed!", Toast.LENGTH_LONG).show()
         }
 
         btnStartEngine.setOnClickListener {
-            startEngineService(silent = false)
+            EnginePrefs.setEngineMasterOn(this, true)
+            refreshMasterPowerUi()
+            startEngineService(silent = false, forceShowHud = true)
         }
 
         btnLaunchFreeFire.setOnClickListener {
@@ -232,8 +314,10 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Install Free Fire / MAX first", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            EnginePrefs.setEngineMasterOn(this, true)
+            refreshMasterPowerUi()
             ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
-            if (startEngineService(silent = true)) {
+            if (startEngineService(silent = true, forceShowHud = true, targetGame = ffPkg)) {
                 val launchIntent = packageManager.getLaunchIntentForPackage(ffPkg)
                 if (launchIntent != null) {
                     startActivity(launchIntent)
@@ -566,40 +650,59 @@ class MainActivity : AppCompatActivity() {
         findViewById<Switch>(R.id.switchZeroLagDnd).isChecked = EnginePrefs.isDndEnabled(this)
         findViewById<Switch>(R.id.switchDisplayClarity).isChecked = EnginePrefs.isDisplayClarityEnabled(this)
         findViewById<Switch>(R.id.switchAutoCoach).isChecked = EnginePrefs.isAutoCoachEnabled(this)
+        findViewById<Switch>(R.id.switchAlwaysFloating).isChecked = EnginePrefs.isAlwaysShowFloatingBar(this)
         findViewById<TextView>(R.id.tvCoachDiag).text = EnginePrefs.getLastCoachNote(this)
         findViewById<TextView>(R.id.tvCoachShots).text = DragCoachEngine.getShotsSummary()
         findViewById<HeadLevelCrosshairView>(R.id.previewCrosshairView).syncFromPrefs(this)
+        refreshMasterPowerUi()
         refreshQuickButtons()
         refreshSensitivityOutput()
     }
 
-    private fun startEngineService(silent: Boolean): Boolean {
+    private fun startEngineService(
+        silent: Boolean,
+        forceShowHud: Boolean = true,
+        targetGame: String? = null
+    ): Boolean {
         if (!Settings.canDrawOverlays(this)) {
             startActivity(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             )
-            Toast.makeText(this, "Allow Overlay Permission first", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Allow Overlay Permission (Display over other apps) first", Toast.LENGTH_LONG).show()
             return false
         }
-        if (!hasUsageStatsPermission()) {
+        if (!hasUsageStatsPermission() && !EnginePrefs.isAlwaysShowFloatingBar(this)) {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             Toast.makeText(this, "Allow Usage Access for Auto-Detect", Toast.LENGTH_SHORT).show()
             return false
         }
-        val serviceIntent = Intent(this, JuliusAutoDetectService::class.java)
+        EnginePrefs.setEngineMasterOn(this, true)
+        val serviceIntent = Intent(this, JuliusAutoDetectService::class.java).apply {
+            putExtra(JuliusAutoDetectService.EXTRA_FORCE_SHOW_HUD, forceShowHud)
+            if (targetGame != null) {
+                putExtra(JuliusAutoDetectService.EXTRA_TARGET_GAME, targetGame)
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(serviceIntent)
         } else {
             startService(serviceIntent)
         }
         if (!silent) {
-            Toast.makeText(this, "JULIUS X Cyber-Engine Active!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "JULIUS X Floating Game Turbo Bar Active!", Toast.LENGTH_SHORT).show()
         }
         return true
     }
 
+    private fun stopEngineService() {
+        EnginePrefs.setEngineMasterOn(this, false)
+        stopService(Intent(this, JuliusAutoDetectService::class.java))
+        Toast.makeText(this, "JULIUS X Turned OFF", Toast.LENGTH_SHORT).show()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        powerPulseAnimator?.cancel()
         fpsMonitor?.stop()
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
     }

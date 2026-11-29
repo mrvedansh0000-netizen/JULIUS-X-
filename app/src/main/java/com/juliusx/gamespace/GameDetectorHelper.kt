@@ -1,5 +1,6 @@
 package com.juliusx.gamespace
 
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -45,7 +46,26 @@ object GameDetectorHelper {
         return try {
             val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val time = System.currentTimeMillis()
-            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 5000, time)
+            val events = usm.queryEvents(time - 30_000L, time)
+            val event = UsageEvents.Event()
+            var latestPkg: String? = null
+            var latestTime = 0L
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val isForeground = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
+                } else {
+                    @Suppress("DEPRECATION")
+                    event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                }
+                if (isForeground && event.timeStamp >= latestTime) {
+                    latestTime = event.timeStamp
+                    latestPkg = event.packageName
+                }
+            }
+            if (latestPkg != null) return latestPkg
+
+            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 60_000L, time)
             stats?.maxByOrNull { it.lastTimeUsed }?.packageName
         } catch (e: Exception) {
             null

@@ -13,10 +13,16 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
 
 class JuliusAutoDetectService : Service() {
+
+    companion object {
+        const val EXTRA_FORCE_SHOW_HUD = "force_show_hud"
+        const val EXTRA_TARGET_GAME = "target_game"
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var windowManager: WindowManager
@@ -47,19 +53,33 @@ class JuliusAutoDetectService : Service() {
 
     private val checkRunnable = object : Runnable {
         override fun run() {
+            if (!EnginePrefs.isEngineMasterOn(this@JuliusAutoDetectService)) {
+                removeOverlays()
+                stopSelf()
+                return
+            }
+
             val currentApp = GameDetectorHelper.getForegroundApp(this@JuliusAutoDetectService)
             val installedGames = GameDetectorHelper.getInstalledGames(this@JuliusAutoDetectService)
 
             if (currentApp != null && installedGames.contains(currentApp)) {
-                if (activeGamePackage != currentApp) {
+                if (activeGamePackage != currentApp || hudView == null) {
                     activeGamePackage = currentApp
                     onGameDetected(currentApp)
+                }
+            } else if (EnginePrefs.isAlwaysShowFloatingBar(this@JuliusAutoDetectService)) {
+                val fallbackPkg = activeGamePackage
+                    ?: GameDetectorHelper.findFreeFirePackage(this@JuliusAutoDetectService)
+                    ?: "com.dts.freefiremax"
+                if (hudView == null) {
+                    activeGamePackage = fallbackPkg
+                    showFloatingHud(fallbackPkg)
                 }
             } else if (currentApp != packageName && activeGamePackage != null) {
                 activeGamePackage = null
                 removeOverlays()
             }
-            handler.postDelayed(this, 1800)
+            handler.postDelayed(this, 1600)
         }
     }
 
@@ -77,6 +97,28 @@ class JuliusAutoDetectService : Service() {
         }
         startForeground(101, createNotification())
         handler.post(checkRunnable)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!EnginePrefs.isEngineMasterOn(this)) {
+            removeOverlays()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val forceShow = intent?.getBooleanExtra(EXTRA_FORCE_SHOW_HUD, false) ?: false
+        val targetGame = intent?.getStringExtra(EXTRA_TARGET_GAME)
+        if (forceShow || EnginePrefs.isAlwaysShowFloatingBar(this)) {
+            val pkg = targetGame
+                ?: activeGamePackage
+                ?: GameDetectorHelper.findFreeFirePackage(this)
+                ?: "com.dts.freefiremax"
+            activeGamePackage = pkg
+            showFloatingHud(pkg)
+            if (EnginePrefs.isHorizonEnabled(this)) showHorizonCrosshair()
+            if (EnginePrefs.getMacroLevel(this) != "OFF") showMacroTriggerOverlay()
+        }
+        return START_STICKY
     }
 
     private fun onGameDetected(gamePkg: String) {
@@ -119,6 +161,7 @@ class JuliusAutoDetectService : Service() {
         val tvEdgePill = view.findViewById<TextView>(R.id.tvEdgePill)
         val panelDeck = view.findViewById<LinearLayout>(R.id.panelGameSpace)
         val btnCollapse = view.findViewById<TextView>(R.id.btnCollapseDeck)
+        val btnDeckPowerOff = view.findViewById<TextView>(R.id.btnDeckPowerOff)
         val tvFps = view.findViewById<TextView>(R.id.tvHudFps)
         val tvHealth = view.findViewById<TextView>(R.id.tvHudHealth)
 
@@ -146,8 +189,25 @@ class JuliusAutoDetectService : Service() {
         val btnBoost = view.findViewById<Button>(R.id.btnInstantClean)
 
         fun updateDeckVisibility(expanded: Boolean) {
-            tvEdgePill.visibility = if (expanded) View.GONE else View.VISIBLE
-            panelDeck.visibility = if (expanded) View.VISIBLE else View.GONE
+            if (expanded) {
+                tvEdgePill.visibility = View.GONE
+                panelDeck.visibility = View.VISIBLE
+                panelDeck.alpha = 0f
+                panelDeck.translationX = 60f
+                panelDeck.scaleX = 0.88f
+                panelDeck.scaleY = 0.92f
+                panelDeck.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(230L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
+            } else {
+                panelDeck.visibility = View.GONE
+                tvEdgePill.visibility = View.VISIBLE
+            }
         }
 
         fun refreshDeckButtons() {
@@ -224,6 +284,12 @@ class JuliusAutoDetectService : Service() {
         }
 
         btnCollapse.setOnClickListener { updateDeckVisibility(false) }
+
+        btnDeckPowerOff.setOnClickListener {
+            EnginePrefs.setEngineMasterOn(this, false)
+            removeOverlays()
+            stopSelf()
+        }
 
         btnEco.setOnClickListener {
             EnginePrefs.setPerfMode(this, "ECO")
@@ -311,7 +377,7 @@ class JuliusAutoDetectService : Service() {
 
         fpsMonitor = FpsMonitor { fps ->
             val modeLabel = EnginePrefs.getPerfMode(this)
-            tvEdgePill.text = "$fps FPS ◂ $modeLabel"
+            tvEdgePill.text = "⚡ JX\n$fps FPS"
             tvFps.text = "JULIUS X | $fps FPS ($modeLabel)"
             tvHealth.text = ShizukuBooster.getDeviceHealthStats(this)
         }

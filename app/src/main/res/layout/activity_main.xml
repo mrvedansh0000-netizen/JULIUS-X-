@@ -61,6 +61,64 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <!-- JULIUS X MASTER ON/OFF POWER CORE + VOICE -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="#111217"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnMasterPower"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="#FF2E4C"
+                            android:text="JULIUS X: ON  (TAP TO TURN OFF)"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnPlayVoice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:backgroundTint="#181A22"
+                            android:text="VOICE"
+                            android:textColor="#F4F4F5"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvMasterPowerState"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="monospace"
+                        android:text="ON · Game Turbo Floating Sidebar &amp; Macro Armed"
+                        android:textColor="#10B981"
+                        android:textSize="10sp" />
+
+                    <Switch
+                        android:id="@+id/switchAlwaysFloating"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Keep Game Turbo Floating Sidebar Ready (POCO M7 Fix)"
+                        android:textColor="#F4F4F5"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
                 <!-- SIMPLE 3-STEP QUICK SETUP + MACRO CONTROLLER -->
                 <LinearLayout
                     android:layout_width="match_parent"

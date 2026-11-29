@@ -9,18 +9,19 @@
         android:layout_height="wrap_content"
         android:background="#E60B0C10"
         android:fontFamily="monospace"
-        android:paddingLeft="12dp"
-        android:paddingTop="8dp"
-        android:paddingRight="10dp"
-        android:paddingBottom="8dp"
-        android:text="60 FPS ◂ WILD"
+        android:gravity="center"
+        android:paddingLeft="10dp"
+        android:paddingTop="10dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="10dp"
+        android:text="⚡ JX\n60 FPS"
         android:textColor="#FF2E4C"
-        android:textSize="11sp"
+        android:textSize="10sp"
         android:textStyle="bold" />
 
     <LinearLayout
         android:id="@+id/panelGameSpace"
-        android:layout_width="252dp"
+        android:layout_width="256dp"
         android:layout_height="wrap_content"
         android:background="#F20B0C10"
         android:orientation="vertical"
@@ -41,7 +42,22 @@
                 android:fontFamily="monospace"
                 android:text="JULIUS X | 60 FPS"
                 android:textColor="#FF2E4C"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnDeckPowerOff"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="#33FF2E4C"
+                android:paddingLeft="7dp"
+                android:paddingTop="4dp"
+                android:paddingRight="7dp"
+                android:paddingBottom="4dp"
+                android:text="OFF"
+                android:textColor="#FF2E4C"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
