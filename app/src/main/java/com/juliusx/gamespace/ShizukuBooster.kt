@@ -45,7 +45,19 @@ object ShizukuBooster {
         }
     }
 
-    // Performance Modes: ECO (Battery), BAL (Balanced), RISE (120 FPS), WILD (Max Wild Boost)
+    fun applyPocoM7FullBoost(context: Context, gamePackage: String) {
+        applyPerformanceMode(context, gamePackage, EnginePrefs.getPerfMode(context))
+        if (EnginePrefs.isSmoothGraphics(context)) {
+            runCommand("cmd game set --mode performance --fps 120 --downscale 0.85 $gamePackage")
+        }
+        if (EnginePrefs.isMaxTouchSpeed(context)) {
+            runCommand("settings put system pointer_speed 7")
+        }
+        if (EnginePrefs.isDndEnabled(context)) {
+            setGameDnd(true)
+        }
+    }
+
     fun applyPerformanceMode(context: Context, gamePackage: String, mode: String) {
         when (mode) {
             "ECO" -> {
@@ -61,12 +73,17 @@ object ShizukuBooster {
             "WILD" -> {
                 runCommand("cmd power set-fixed-performance-mode-enabled true")
                 boostGameAndKillLag(context, gamePackage)
+                if (EnginePrefs.isSmoothGraphics(context)) {
+                    runCommand("cmd game set --mode performance --fps 120 --downscale 0.85 $gamePackage")
+                }
+                if (EnginePrefs.isMaxTouchSpeed(context)) {
+                    runCommand("settings put system pointer_speed 7")
+                }
                 runCommand("settings put global window_animation_scale 0.0")
                 runCommand("settings put global transition_animation_scale 0.0")
                 runCommand("settings put global animator_duration_scale 0.0")
             }
             else -> {
-                // RISE Performance Mode
                 runCommand("cmd power set-fixed-performance-mode-enabled false")
                 boostGameAndKillLag(context, gamePackage)
             }
@@ -77,23 +94,18 @@ object ShizukuBooster {
         runCommand(if (enabled) "cmd notification set_dnd priority" else "cmd notification set_dnd off")
     }
 
-    // 5-Stage Deep Zero-Lag Boost + ART Freeze + Ping Spike Guard
     fun boostGameAndKillLag(context: Context, gamePackage: String) {
-        // 1. Force High Performance Game Mode
         runCommand("cmd game mode performance $gamePackage")
-        // 2. Freeze background ART dexopt compilations so matches never micro-stutter
         runCommand("cmd package bg-dexopt-job --cancel")
-        // 3. Disable Wi-Fi power-save & background auto-sync to prevent ping spikes
         runCommand("cmd wifi set-power-save-mode disabled")
         runCommand("cmd content set-sync-automatically false")
-        // 4. Whitelist game from Doze & lock standby bucket to active
         runCommand("dumpsys deviceidle whitelist +$gamePackage")
         runCommand("am set-standby-bucket $gamePackage active")
-        // 5. Reduce UI animation overhead & trim memory caches
         runCommand("settings put global window_animation_scale 0.5")
         runCommand("settings put global transition_animation_scale 0.5")
         runCommand("settings put global animator_duration_scale 0.5")
         runCommand("am send-trim-memory $gamePackage RUNNING_LOW")
+        runCommand("am kill-all")
     }
 
     fun getDeviceHealthStats(context: Context): String {

@@ -17,18 +17,29 @@ data class SensitivityProfile(
 )
 
 object SensitivityGenerator {
+    fun generateFromPrefs(context: Context): SensitivityProfile {
+        val dpi = EnginePrefs.getDpi(context)
+        val mode = when (EnginePrefs.getAimMode(context)) {
+            "SMOOTH" -> AimMode.SMOOTH
+            "FLICK" -> AimMode.FLICK
+            else -> AimMode.HEAD_DRAG
+        }
+        val weapon = EnginePrefs.getWeaponStyle(context)
+        return generateBestSensitivity(dpi, mode, weapon)
+    }
+
     fun generateBestSensitivity(
-        context: Context,
-        mode: AimMode = AimMode.HEAD_DRAG
+        densityDpi: Int,
+        mode: AimMode = AimMode.HEAD_DRAG,
+        weaponStyle: String = "ONE_TAP"
     ): SensitivityProfile {
-        val densityDpi = context.resources.displayMetrics.densityDpi
         val baseFactor = if (densityDpi > 420) 0.92f else 1.05f
+        val weaponFactor = if (weaponStyle == "ONE_TAP") 1.06f else 0.95f
 
         return when (mode) {
             AimMode.HEAD_DRAG -> {
-                // Boost General & Red Dot upward drag to clear chest hitbox; tighten scopes for head-level hold
-                val dragMultiplier = 1.18f
-                val scopePrecision = 0.94f
+                val dragMultiplier = 1.18f * weaponFactor
+                val scopePrecision = if (weaponStyle == "ONE_TAP") 0.92f else 0.98f
                 SensitivityProfile(
                     general = (165 * baseFactor * dragMultiplier).toInt().coerceIn(50, 200),
                     redDot = (140 * baseFactor * dragMultiplier).toInt().coerceIn(40, 200),
@@ -38,7 +49,7 @@ object SensitivityGenerator {
                 )
             }
             AimMode.SMOOTH, AimMode.FLICK -> {
-                val controlMultiplier = if (mode == AimMode.SMOOTH) 0.88f else 1.10f
+                val controlMultiplier = (if (mode == AimMode.SMOOTH) 0.88f else 1.10f) * weaponFactor
                 SensitivityProfile(
                     general = (165 * baseFactor * controlMultiplier).toInt().coerceIn(50, 200),
                     redDot = (140 * baseFactor * controlMultiplier).toInt().coerceIn(40, 200),

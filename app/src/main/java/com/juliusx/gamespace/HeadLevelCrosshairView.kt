@@ -5,32 +5,41 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.util.AttributeSet
 import android.view.View
 
-class HeadLevelCrosshairView(context: Context) : View(context) {
+class HeadLevelCrosshairView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
 
     private val density = context.resources.displayMetrics.density
-    // Slight upward offset (-12dp) keeps reticle reference aligned at head level above chest center
-    var headOffsetDp: Float = -12f
+    var headOffsetDp: Float = -16f
     var circularOverlayEnabled: Boolean = true
+    var reticleScale: Float = 1.0f
+    var reticleStyle: String = "CIRCLE"
+    var precisionLockPct: Int = 86
+    private var accentColor: Int = Color.parseColor("#FF2E4C")
 
     private val horizonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#80F4F4F5")
+        color = Color.parseColor("#66F4F4F5")
         strokeWidth = 2f
         style = Paint.Style.STROKE
         pathEffect = DashPathEffect(floatArrayOf(18f, 12f), 0f)
     }
 
     private val circleOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#99FF2E4C")
+        color = accentColor
+        alpha = 155
         strokeWidth = 2f
         style = Paint.Style.STROKE
         pathEffect = DashPathEffect(floatArrayOf(10f, 6f), 0f)
     }
 
     private val circleInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F0FF2E4C")
-        strokeWidth = 2.5f
+        color = accentColor
+        alpha = 235
+        strokeWidth = 2.6f
         style = Paint.Style.STROKE
     }
 
@@ -48,8 +57,31 @@ class HeadLevelCrosshairView(context: Context) : View(context) {
     }
 
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF2E4C")
+        color = accentColor
         style = Paint.Style.FILL
+    }
+
+    fun syncFromPrefs(ctx: Context) {
+        headOffsetDp = EnginePrefs.getHorizonOffsetDp(ctx).toFloat()
+        circularOverlayEnabled = EnginePrefs.isCircularEnabled(ctx)
+        reticleScale = EnginePrefs.getReticleScale(ctx)
+        reticleStyle = EnginePrefs.getReticleStyle(ctx)
+        precisionLockPct = EnginePrefs.getPrecisionLockPct(ctx)
+
+        val aim = EnginePrefs.getAimMode(ctx)
+        val weapon = EnginePrefs.getWeaponStyle(ctx)
+        val hex = when {
+            aim == "FLICK" -> "#F59E0B"
+            aim == "SMOOTH" || weapon == "SMG_SPRAY" -> "#10B981"
+            else -> "#FF2E4C"
+        }
+        accentColor = Color.parseColor(hex)
+        circleOuterPaint.color = accentColor
+        circleOuterPaint.alpha = 155
+        circleInnerPaint.color = accentColor
+        circleInnerPaint.alpha = 235
+        dotPaint.color = accentColor
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -57,30 +89,37 @@ class HeadLevelCrosshairView(context: Context) : View(context) {
         val cx = width / 2f
         val cy = (height / 2f) + (headOffsetDp * density)
 
-        // Head-level horizon guide line
-        canvas.drawLine(cx - 220f, cy, cx - 28f, cy, horizonPaint)
-        canvas.drawLine(cx + 28f, cy, cx + 220f, cy, horizonPaint)
+        canvas.drawLine(cx - 210f, cy, cx - 28f * reticleScale, cy, horizonPaint)
+        canvas.drawLine(cx + 28f * reticleScale, cy, cx + 210f, cy, horizonPaint)
 
-        // Circular headshot precision training overlay
-        if (circularOverlayEnabled) {
-            canvas.drawCircle(cx, cy, 18f * density, circleOuterPaint)
-            canvas.drawCircle(cx, cy, 8f * density, circleInnerPaint)
+        val innerDp = (16f - (precisionLockPct / 100f) * 8f).coerceAtLeast(6.5f)
+        if (circularOverlayEnabled || reticleStyle == "CIRCLE") {
+            canvas.drawCircle(cx, cy, 22f * density * reticleScale, circleOuterPaint)
+            canvas.drawCircle(cx, cy, innerDp * density * reticleScale, circleInnerPaint)
         }
 
-        // Chest-to-head vertical drag reference tick below reticle
         val chestBaseY = cy + (26f * density)
         canvas.drawLine(cx, cy + (14f * density), cx, chestBaseY, dragGuidePaint)
         canvas.drawLine(cx - (6f * density), chestBaseY, cx + (6f * density), chestBaseY, dragGuidePaint)
 
-        // Precision tactical crosshair brackets
-        val gap = 10f
-        val arm = 18f
-        canvas.drawLine(cx - gap - arm, cy, cx - gap, cy, reticlePaint)
-        canvas.drawLine(cx + gap, cy, cx + gap + arm, cy, reticlePaint)
-        canvas.drawLine(cx, cy - gap - arm, cx, cy - gap, reticlePaint)
-        canvas.drawLine(cx, cy + gap, cx, cy + gap + arm, reticlePaint)
-
-        // Center micro dot
-        canvas.drawCircle(cx, cy, 3.5f, dotPaint)
+        when (reticleStyle) {
+            "BRACKETS" -> {
+                val gap = 10f * reticleScale
+                val arm = 18f * reticleScale
+                canvas.drawLine(cx - gap - arm, cy, cx - gap, cy, reticlePaint)
+                canvas.drawLine(cx + gap, cy, cx + gap + arm, cy, reticlePaint)
+                canvas.drawLine(cx, cy - gap - arm, cx, cy - gap, reticlePaint)
+                canvas.drawLine(cx, cy + gap, cx, cy + gap + arm, reticlePaint)
+            }
+            "CROSS" -> {
+                val arm = 22f * reticleScale
+                canvas.drawLine(cx - arm, cy, cx + arm, cy, reticlePaint)
+                canvas.drawLine(cx, cy - arm, cx, cy + arm, reticlePaint)
+            }
+            "DOT" -> {
+                canvas.drawCircle(cx, cy, 7f * reticleScale, reticlePaint)
+            }
+        }
+        canvas.drawCircle(cx, cy, 3.8f * reticleScale, dotPaint)
     }
 }

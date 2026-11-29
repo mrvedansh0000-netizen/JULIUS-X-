@@ -3,7 +3,6 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content">
 
-    <!-- Collapsed Side-Edge FPS Pill (drag up/down or tap to open Game Space Deck) -->
     <TextView
         android:id="@+id/tvEdgePill"
         android:layout_width="wrap_content"
@@ -14,17 +13,16 @@
         android:paddingTop="8dp"
         android:paddingRight="10dp"
         android:paddingBottom="8dp"
-        android:text="60 FPS ◂ RISE"
+        android:text="60 FPS ◂ WILD"
         android:textColor="#FF2E4C"
         android:textSize="11sp"
         android:textStyle="bold" />
 
-    <!-- Expanded RedMagic-Style Game Space Deck -->
     <LinearLayout
         android:id="@+id/panelGameSpace"
-        android:layout_width="240dp"
+        android:layout_width="252dp"
         android:layout_height="wrap_content"
-        android:background="#F00B0C10"
+        android:background="#F20B0C10"
         android:orientation="vertical"
         android:padding="12dp"
         android:visibility="gone">
@@ -71,52 +69,27 @@
             android:textColor="#A1A1AA"
             android:textSize="11sp" />
 
-        <!-- Performance Modes: ECO / BAL / RISE / WILD BOOST -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btnModeEco"
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:padding="0dp"
-                android:text="ECO"
-                android:textSize="10sp" />
+            <Button android:id="@+id/btnModeEco" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="ECO" android:textSize="10sp" />
+            <Button android:id="@+id/btnModeBal" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="BAL" android:textSize="10sp" />
+            <Button android:id="@+id/btnModeRise" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="RISE" android:textSize="10sp" />
+            <Button android:id="@+id/btnModeWild" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:padding="0dp" android:text="WILD" android:textSize="10sp" android:textStyle="bold" />
+        </LinearLayout>
 
-            <Button
-                android:id="@+id/btnModeBal"
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:padding="0dp"
-                android:text="BAL"
-                android:textSize="10sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btnModeRise"
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:padding="0dp"
-                android:text="RISE"
-                android:textSize="10sp" />
-
-            <Button
-                android:id="@+id/btnModeWild"
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_weight="1"
-                android:padding="0dp"
-                android:text="WILD"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckOneTap" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="1-TAP" android:textSize="10sp" />
+            <Button android:id="@+id/btnDeckSmg" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="SMG" android:textSize="10sp" />
+            <Button android:id="@+id/btnDeckPocoM7" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:backgroundTint="#181A22" android:padding="0dp" android:text="POCO M7" android:textColor="#F4F4F5" android:textSize="9sp" />
         </LinearLayout>
 
         <Switch

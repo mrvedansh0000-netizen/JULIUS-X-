@@ -1,6 +1,8 @@
 package com.juliusx.gamespace
 
 import android.app.AppOpsManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -9,7 +11,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -18,6 +24,24 @@ import rikka.shizuku.Shizuku
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvShizukuStatus: TextView
+    private lateinit var tvLiveFps: TextView
+    private lateinit var tvLiveHealth: TextView
+    private lateinit var frameGraphView: FrameGraphView
+    private lateinit var tvDetectedGames: TextView
+    private lateinit var tvPocoSummary: TextView
+
+    private lateinit var tabEngine: View
+    private lateinit var tabSens: View
+    private lateinit var tabHud: View
+    private lateinit var tabLag: View
+
+    private lateinit var navEngine: TextView
+    private lateinit var navSens: TextView
+    private lateinit var navHud: TextView
+    private lateinit var navLag: TextView
+
+    private var fpsMonitor: FpsMonitor? = null
+    private val fpsSamples = ArrayDeque<Int>(30)
 
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { _, _ ->
@@ -29,74 +53,395 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
 
+        tabEngine = findViewById(R.id.tabEngine)
+        tabSens = findViewById(R.id.tabSens)
+        tabHud = findViewById(R.id.tabHud)
+        tabLag = findViewById(R.id.tabLag)
+
+        navEngine = findViewById(R.id.navEngine)
+        navSens = findViewById(R.id.navSens)
+        navHud = findViewById(R.id.navHud)
+        navLag = findViewById(R.id.navLag)
+
         tvShizukuStatus = findViewById(R.id.tvShizukuStatus)
-        val btnConnectShizuku = findViewById<Button>(R.id.btnConnectShizuku)
-        val btnStartEngine = findViewById<Button>(R.id.btnStartEngine)
-        val tvSensitivityResult = findViewById<TextView>(R.id.tvSensitivityResult)
-        val tvDetectedGames = findViewById<TextView>(R.id.tvDetectedGames)
+        tvLiveFps = findViewById(R.id.tvLiveFps)
+        tvLiveHealth = findViewById(R.id.tvLiveHealth)
+        frameGraphView = findViewById(R.id.frameGraphView)
+        tvDetectedGames = findViewById(R.id.tvDetectedGames)
+        tvPocoSummary = findViewById(R.id.tvPocoSummary)
 
         updateShizukuStatus(tvShizukuStatus)
+        setupTabs()
+        setupEngineTab()
+        setupSensTab()
+        setupHudTab()
+        setupZeroLagTab()
+        selectTab(0)
+
+        fpsMonitor = FpsMonitor { fps ->
+            if (fpsSamples.size >= 30) fpsSamples.removeFirst()
+            fpsSamples.addLast(fps)
+            val low1Pct = fpsSamples.minOrNull() ?: fps
+            tvLiveFps.text = "$fps FPS  ·  1% Low $low1Pct"
+            tvLiveHealth.text = ShizukuBooster.getDeviceHealthStats(this)
+            frameGraphView.pushFps(fps)
+        }
+        fpsMonitor?.start()
+    }
+
+    private fun setupTabs() {
+        navEngine.setOnClickListener { selectTab(0) }
+        navSens.setOnClickListener { selectTab(1) }
+        navHud.setOnClickListener { selectTab(2) }
+        navLag.setOnClickListener { selectTab(3) }
+    }
+
+    private fun selectTab(index: Int) {
+        tabEngine.visibility = if (index == 0) View.VISIBLE else View.GONE
+        tabSens.visibility = if (index == 1) View.VISIBLE else View.GONE
+        tabHud.visibility = if (index == 2) View.VISIBLE else View.GONE
+        tabLag.visibility = if (index == 3) View.VISIBLE else View.GONE
+
+        val navs = listOf(navEngine, navSens, navHud, navLag)
+        for (i in navs.indices) {
+            navs[i].setTextColor(
+                if (i == index) Color.parseColor("#FF2E4C") else Color.parseColor("#A1A1AA")
+            )
+        }
+    }
+
+    private fun setupEngineTab() {
+        val btnConnectShizuku = findViewById<Button>(R.id.btnConnectShizuku)
+        val btnPocoM7Auto = findViewById<Button>(R.id.btnPocoM7Auto)
+        val btnStartEngine = findViewById<Button>(R.id.btnStartEngine)
+        val btnLaunchFreeFire = findViewById<Button>(R.id.btnLaunchFreeFire)
+        val btnFollowInsta = findViewById<Button>(R.id.btnFollowInsta)
 
         btnConnectShizuku.setOnClickListener {
             ShizukuBooster.requestShizukuPermission()
             updateShizukuStatus(tvShizukuStatus)
         }
 
-        val sens = SensitivityGenerator.generateBestSensitivity(this, AimMode.HEAD_DRAG)
-        tvSensitivityResult.text = """
-            HEAD-DRAG SENSITIVITY (DPI Calibrated):
-            • General: ${sens.general}  |  Red Dot: ${sens.redDot}
-            • 2x Scope: ${sens.scope2x}  |  4x Scope: ${sens.scope4x}
-            • Gyroscope: ${sens.gyro}
-        """.trimIndent()
+        btnPocoM7Auto.setOnClickListener {
+            EnginePrefs.applyPocoM7ProPreset(this)
+            val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
+            ShizukuBooster.applyPocoM7FullBoost(this, targetPkg)
+            syncAllUiFromPrefs()
+            startEngineService(silent = true)
+            tvPocoSummary.text = "ACTIVE · 440 DPI · Head-Drag (86%) · Smooth 0.85x · Touch 7/7"
+            Toast.makeText(this, "POCO M7 Pro 1-Click Setup Applied!", Toast.LENGTH_LONG).show()
+        }
+
+        btnStartEngine.setOnClickListener {
+            startEngineService(silent = false)
+        }
+
+        btnLaunchFreeFire.setOnClickListener {
+            EnginePrefs.applyPocoM7ProPreset(this)
+            val ffPkg = GameDetectorHelper.findFreeFirePackage(this)
+            if (ffPkg == null) {
+                Toast.makeText(this, "Install Free Fire / MAX first", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
+            if (startEngineService(silent = true)) {
+                val launchIntent = packageManager.getLaunchIntentForPackage(ffPkg)
+                if (launchIntent != null) {
+                    startActivity(launchIntent)
+                }
+            }
+        }
 
         val games = GameDetectorHelper.getInstalledGames(this)
         tvDetectedGames.text = if (games.isEmpty()) {
-            "No games auto-detected yet."
+            "No CATEGORY_GAME packages detected yet. Allow Usage Stats to auto-detect."
         } else {
             "Detected Games (${games.size}):\n" + games.joinToString("\n") { "• $it" }
         }
 
-        btnStartEngine.setOnClickListener {
-            if (!Settings.canDrawOverlays(this)) {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-                Toast.makeText(this, "Allow Overlay Permission first", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            if (!hasUsageStatsPermission()) {
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                Toast.makeText(this, "Allow Usage Access for Auto-Detect", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
+        btnFollowInsta.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/julius_primee/")))
+        }
+    }
 
-            val serviceIntent = Intent(this, JuliusAutoDetectService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(serviceIntent)
-            } else {
-                startService(serviceIntent)
+    private fun setupSensTab() {
+        val seekDpi = findViewById<SeekBar>(R.id.seekDpi)
+        val tvDpiValue = findViewById<TextView>(R.id.tvDpiValue)
+        val btnPoco440 = findViewById<Button>(R.id.btnPoco440)
+        val btnWeaponOneTap = findViewById<Button>(R.id.btnWeaponOneTap)
+        val btnWeaponSmg = findViewById<Button>(R.id.btnWeaponSmg)
+        val btnAimSmooth = findViewById<Button>(R.id.btnAimSmooth)
+        val btnAimHeadDrag = findViewById<Button>(R.id.btnAimHeadDrag)
+        val btnAimFlick = findViewById<Button>(R.id.btnAimFlick)
+        val btnCopySens = findViewById<Button>(R.id.btnCopySens)
+
+        seekDpi.max = 40 // 240..640 in steps of 10
+        seekDpi.progress = ((EnginePrefs.getDpi(this) - 240) / 10).coerceIn(0, 40)
+
+        seekDpi.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                val dpi = 240 + p * 10
+                EnginePrefs.setDpi(this@MainActivity, dpi)
+                tvDpiValue.text = "$dpi DPI"
+                refreshSensitivityOutput()
             }
-            Toast.makeText(this, "JULIUS X Engine Activated!", Toast.LENGTH_SHORT).show()
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        btnPoco440.setOnClickListener {
+            EnginePrefs.setDpi(this, 440)
+            seekDpi.progress = (440 - 240) / 10
+            refreshSensitivityOutput()
         }
 
-        findViewById<Button>(R.id.btnFollowInsta).setOnClickListener {
-            val instaIntent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("https://www.instagram.com/julius_primee/")
+        btnWeaponOneTap.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "ONE_TAP")
+            refreshSensitivityOutput()
+        }
+
+        btnWeaponSmg.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "SMG_SPRAY")
+            refreshSensitivityOutput()
+        }
+
+        btnAimSmooth.setOnClickListener {
+            EnginePrefs.setAimMode(this, "SMOOTH")
+            refreshSensitivityOutput()
+        }
+
+        btnAimHeadDrag.setOnClickListener {
+            EnginePrefs.setAimMode(this, "HEAD_DRAG")
+            refreshSensitivityOutput()
+        }
+
+        btnAimFlick.setOnClickListener {
+            EnginePrefs.setAimMode(this, "FLICK")
+            refreshSensitivityOutput()
+        }
+
+        btnCopySens.setOnClickListener {
+            val sens = SensitivityGenerator.generateFromPrefs(this)
+            val summary = "JULIUS X (${EnginePrefs.getDpi(this)} DPI · ${EnginePrefs.getWeaponStyle(this)})\nGeneral: ${sens.general} | Red Dot: ${sens.redDot} | 2x: ${sens.scope2x} | 4x: ${sens.scope4x} | Gyro: ${sens.gyro}"
+            val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cb.setPrimaryClip(ClipData.newPlainText("JULIUS X Sensitivity", summary))
+            Toast.makeText(this, "Sensitivity copied!", Toast.LENGTH_SHORT).show()
+        }
+
+        refreshSensitivityOutput()
+    }
+
+    private fun refreshSensitivityOutput() {
+        val dpi = EnginePrefs.getDpi(this)
+        val mode = EnginePrefs.getAimMode(this)
+        val weapon = EnginePrefs.getWeaponStyle(this)
+        val sens = SensitivityGenerator.generateFromPrefs(this)
+
+        findViewById<TextView>(R.id.tvDpiValue).text = "$dpi DPI"
+        findViewById<TextView>(R.id.tvSensGeneral).text = "${sens.general}"
+        findViewById<TextView>(R.id.tvSensRedDot).text = "${sens.redDot}"
+        findViewById<TextView>(R.id.tvSens2x).text = "${sens.scope2x}"
+        findViewById<TextView>(R.id.tvSens4x).text = "${sens.scope4x}"
+        findViewById<TextView>(R.id.tvSensGyro).text = "${sens.gyro}"
+
+        val btnOneTap = findViewById<Button>(R.id.btnWeaponOneTap)
+        val btnSmg = findViewById<Button>(R.id.btnWeaponSmg)
+        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
+        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+        btnSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
+        btnSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
+
+        val aimPairs = listOf(
+            "SMOOTH" to findViewById<Button>(R.id.btnAimSmooth),
+            "HEAD_DRAG" to findViewById<Button>(R.id.btnAimHeadDrag),
+            "FLICK" to findViewById<Button>(R.id.btnAimFlick)
+        )
+        for ((k, b) in aimPairs) {
+            val active = k == mode
+            b.setBackgroundColor(
+                if (active) Color.parseColor(if (k == "HEAD_DRAG") "#FF2E4C" else if (k == "SMOOTH") "#10B981" else "#F59E0B")
+                else Color.parseColor("#181A22")
             )
-            startActivity(instaIntent)
+            b.setTextColor(
+                if (active) Color.parseColor(if (k == "HEAD_DRAG") "#FFFFFF" else "#07070A")
+                else Color.parseColor("#A1A1AA")
+            )
         }
+    }
+
+    private fun setupHudTab() {
+        val previewCrosshair = findViewById<HeadLevelCrosshairView>(R.id.previewCrosshairView)
+        val seekPrecision = findViewById<SeekBar>(R.id.seekPrecisionLock)
+        val tvPrecision = findViewById<TextView>(R.id.tvPrecisionLockVal)
+        val seekOffset = findViewById<SeekBar>(R.id.seekHorizonOffset)
+        val tvOffset = findViewById<TextView>(R.id.tvHorizonOffsetVal)
+        val seekScale = findViewById<SeekBar>(R.id.seekReticleScale)
+        val tvScale = findViewById<TextView>(R.id.tvReticleScaleVal)
+        val switchCircle = findViewById<Switch>(R.id.switchAdaptiveCircle)
+        val switchHorizon = findViewById<Switch>(R.id.switchHudHorizon)
+
+        val btnCircle = findViewById<Button>(R.id.btnStyleCircle)
+        val btnBrackets = findViewById<Button>(R.id.btnStyleBrackets)
+        val btnCross = findViewById<Button>(R.id.btnStyleCross)
+        val btnDot = findViewById<Button>(R.id.btnStyleDot)
+
+        fun refreshPreview() {
+            previewCrosshair.syncFromPrefs(this)
+            val lock = EnginePrefs.getPrecisionLockPct(this)
+            val off = EnginePrefs.getHorizonOffsetDp(this)
+            val sc = EnginePrefs.getReticleScale(this)
+            val st = EnginePrefs.getReticleStyle(this)
+            tvPrecision.text = "$lock%"
+            tvOffset.text = "${off} dp"
+            tvScale.text = String.format("%.1fx", sc)
+
+            val styles = listOf("CIRCLE" to btnCircle, "BRACKETS" to btnBrackets, "CROSS" to btnCross, "DOT" to btnDot)
+            for ((name, btn) in styles) {
+                val active = name == st
+                btn.setBackgroundColor(Color.parseColor(if (active) "#FF2E4C" else "#181A22"))
+                btn.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#A1A1AA"))
+            }
+        }
+
+        seekPrecision.max = 100
+        seekPrecision.progress = EnginePrefs.getPrecisionLockPct(this)
+        seekPrecision.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    EnginePrefs.setPrecisionLockPct(this@MainActivity, p)
+                    refreshPreview()
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        // -48..+24 mapped as 0..72
+        seekOffset.max = 72
+        seekOffset.progress = (EnginePrefs.getHorizonOffsetDp(this) + 48).coerceIn(0, 72)
+        seekOffset.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    EnginePrefs.setHorizonOffsetDp(this@MainActivity, p - 48)
+                    refreshPreview()
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        // 0.6..1.8 mapped as 0..12
+        seekScale.max = 12
+        seekScale.progress = (((EnginePrefs.getReticleScale(this) - 0.6f) * 10f).toInt()).coerceIn(0, 12)
+        seekScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    EnginePrefs.setReticleScale(this@MainActivity, 0.6f + p * 0.1f)
+                    refreshPreview()
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        switchCircle.isChecked = EnginePrefs.isCircularEnabled(this)
+        switchCircle.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setCircularEnabled(this, checked)
+            refreshPreview()
+        }
+
+        switchHorizon.isChecked = EnginePrefs.isHorizonEnabled(this)
+        switchHorizon.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setHorizonEnabled(this, checked)
+            refreshPreview()
+        }
+
+        btnCircle.setOnClickListener { EnginePrefs.setReticleStyle(this, "CIRCLE"); refreshPreview() }
+        btnBrackets.setOnClickListener { EnginePrefs.setReticleStyle(this, "BRACKETS"); refreshPreview() }
+        btnCross.setOnClickListener { EnginePrefs.setReticleStyle(this, "CROSS"); refreshPreview() }
+        btnDot.setOnClickListener { EnginePrefs.setReticleStyle(this, "DOT"); refreshPreview() }
+
+        refreshPreview()
+    }
+
+    private fun setupZeroLagTab() {
+        val switchSmoothGfx = findViewById<Switch>(R.id.switchSmoothGraphics)
+        val switchTouchSpeed = findViewById<Switch>(R.id.switchMaxTouchSpeed)
+        val switchDnd = findViewById<Switch>(R.id.switchZeroLagDnd)
+        val btnRunDeepBoost = findViewById<Button>(R.id.btnRunDeepBoost)
+
+        switchSmoothGfx.isChecked = EnginePrefs.isSmoothGraphics(this)
+        switchSmoothGfx.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setSmoothGraphics(this, checked)
+        }
+
+        switchTouchSpeed.isChecked = EnginePrefs.isMaxTouchSpeed(this)
+        switchTouchSpeed.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setMaxTouchSpeed(this, checked)
+        }
+
+        switchDnd.isChecked = EnginePrefs.isDndEnabled(this)
+        switchDnd.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setDndEnabled(this, checked)
+            ShizukuBooster.setGameDnd(checked)
+        }
+
+        btnRunDeepBoost.setOnClickListener {
+            val ffPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
+            ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
+            Toast.makeText(
+                this,
+                if (ShizukuBooster.isShizukuReady()) "5-Stage Zero-Lag + Smooth 0.85x Executed!"
+                else "Connect Shizuku first for privileged boost",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun syncAllUiFromPrefs() {
+        findViewById<SeekBar>(R.id.seekDpi).progress = ((EnginePrefs.getDpi(this) - 240) / 10).coerceIn(0, 40)
+        findViewById<SeekBar>(R.id.seekPrecisionLock).progress = EnginePrefs.getPrecisionLockPct(this)
+        findViewById<SeekBar>(R.id.seekHorizonOffset).progress = (EnginePrefs.getHorizonOffsetDp(this) + 48).coerceIn(0, 72)
+        findViewById<SeekBar>(R.id.seekReticleScale).progress = (((EnginePrefs.getReticleScale(this) - 0.6f) * 10f).toInt()).coerceIn(0, 12)
+        findViewById<Switch>(R.id.switchAdaptiveCircle).isChecked = EnginePrefs.isCircularEnabled(this)
+        findViewById<Switch>(R.id.switchHudHorizon).isChecked = EnginePrefs.isHorizonEnabled(this)
+        findViewById<Switch>(R.id.switchSmoothGraphics).isChecked = EnginePrefs.isSmoothGraphics(this)
+        findViewById<Switch>(R.id.switchMaxTouchSpeed).isChecked = EnginePrefs.isMaxTouchSpeed(this)
+        findViewById<Switch>(R.id.switchZeroLagDnd).isChecked = EnginePrefs.isDndEnabled(this)
+        findViewById<HeadLevelCrosshairView>(R.id.previewCrosshairView).syncFromPrefs(this)
+        refreshSensitivityOutput()
+    }
+
+    private fun startEngineService(silent: Boolean): Boolean {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+            Toast.makeText(this, "Allow Overlay Permission first", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (!hasUsageStatsPermission()) {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            Toast.makeText(this, "Allow Usage Access for Auto-Detect", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val serviceIntent = Intent(this, JuliusAutoDetectService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
+        if (!silent) {
+            Toast.makeText(this, "JULIUS X Cyber-Engine Active!", Toast.LENGTH_SHORT).show()
+        }
+        return true
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        fpsMonitor?.stop()
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
     }
 
@@ -114,10 +459,10 @@ class MainActivity : AppCompatActivity() {
     private fun updateShizukuStatus(tv: TextView) {
         if (ShizukuBooster.isShizukuReady()) {
             tv.text = "SHIZUKU ENGINE: CONNECTED (MAX BOOST)"
-            tv.setTextColor(Color.parseColor("#00F0FF"))
+            tv.setTextColor(Color.parseColor("#10B981"))
         } else {
             tv.text = "SHIZUKU ENGINE: NOT CONNECTED"
-            tv.setTextColor(Color.parseColor("#FF2A55"))
+            tv.setTextColor(Color.parseColor("#FF2E4C"))
         }
     }
 }
