@@ -8,58 +8,51 @@
     android:padding="32dp">
 
     <FrameLayout
-        android:layout_width="176dp"
-        android:layout_height="176dp">
+        android:layout_width="210dp"
+        android:layout_height="210dp">
 
         <View
-            android:id="@+id/splashGlow"
-            android:layout_width="160dp"
-            android:layout_height="160dp"
+            android:id="@+id/splashShockwave"
+            android:layout_width="176dp"
+            android:layout_height="176dp"
             android:layout_gravity="center"
-            android:alpha="0.4"
-            android:background="#26FF2E4C" />
+            android:alpha="0.7"
+            android:background="@drawable/ic_julius_x_logo" />
 
-        <View
-            android:id="@+id/splashOuterRing"
+        <com.juliusx.gamespace.Cyber3DCoreView
+            android:id="@+id/splash3dCore"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:alpha="0.4"
-            android:background="@drawable/ic_julius_x_logo" />
-
-        <View
-            android:id="@+id/splashRing"
-            android:layout_width="124dp"
-            android:layout_height="124dp"
-            android:layout_gravity="center"
-            android:background="@drawable/ic_julius_x_logo" />
+            android:layout_gravity="center" />
     </FrameLayout>
 
     <TextView
         android:id="@+id/splashTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="18dp"
         android:fontFamily="sans-serif-medium"
         android:letterSpacing="0.24"
         android:text="JULIUS X"
         android:textColor="#F4F4F5"
-        android:textSize="32sp"
+        android:textSize="34sp"
         android:textStyle="bold" />
 
     <View
         android:id="@+id/splashSweepLine"
-        android:layout_width="200dp"
+        android:layout_width="210dp"
         android:layout_height="2dp"
         android:layout_marginTop="10dp"
         android:background="#FF2E4C" />
 
     <TextView
+        android:id="@+id/splashSubtitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:fontFamily="monospace"
         android:letterSpacing="0.18"
-        android:text="GAME TURBO · CYBER-ENGINE"
+        android:text="3D CYBER-ENGINE · AI TRIGGER"
         android:textColor="#A1A1AA"
         android:textSize="11sp" />
 </LinearLayout>

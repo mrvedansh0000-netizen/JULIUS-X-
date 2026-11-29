@@ -6,9 +6,43 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import rikka.shizuku.Shizuku
+import java.net.InetSocketAddress
+import java.net.Socket
 
 object ShizukuBooster {
+
+    @Volatile
+    var lastPingMs: Int = 24
+        private set
+
+    fun measurePingMs(onResult: (Int) -> Unit) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val t = Thread {
+            val ms = try {
+                val start = SystemClock.elapsedRealtime()
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("1.1.1.1", 53), 800)
+                }
+                (SystemClock.elapsedRealtime() - start).toInt().coerceIn(8, 250)
+            } catch (_: Exception) {
+                lastPingMs
+            }
+            lastPingMs = ms
+            mainHandler.post { onResult(ms) }
+        }
+        t.isDaemon = true
+        t.start()
+    }
+
+    fun applyPingGuard(gamePackage: String) {
+        runCommand("cmd wifi set-power-save-mode disabled")
+        runCommand("cmd content set-sync-automatically false")
+        runCommand("dumpsys deviceidle whitelist +$gamePackage")
+    }
 
     fun isShizukuReady(): Boolean {
         return try {
@@ -47,6 +81,7 @@ object ShizukuBooster {
 
     fun applyPocoM7FullBoost(context: Context, gamePackage: String) {
         applyPerformanceMode(context, gamePackage, EnginePrefs.getPerfMode(context))
+        applyPingGuard(gamePackage)
         if (EnginePrefs.isSmoothGraphics(context)) {
             runCommand("cmd game set --mode performance --fps 120 --downscale 0.85 $gamePackage")
         }
@@ -109,9 +144,7 @@ object ShizukuBooster {
     fun boostGameAndKillLag(context: Context, gamePackage: String) {
         runCommand("cmd game mode performance $gamePackage")
         runCommand("cmd package bg-dexopt-job --cancel")
-        runCommand("cmd wifi set-power-save-mode disabled")
-        runCommand("cmd content set-sync-automatically false")
-        runCommand("dumpsys deviceidle whitelist +$gamePackage")
+        applyPingGuard(gamePackage)
         runCommand("am set-standby-bucket $gamePackage active")
         runCommand("settings put global window_animation_scale 0.5")
         runCommand("settings put global transition_animation_scale 0.5")
@@ -128,6 +161,6 @@ object ShizukuBooster {
 
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val temp = (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0f
-        return "RAM: ${freeRamPct}% Free | ${temp}°C"
+        return "RAM: ${freeRamPct}% Free | ${temp}°C | Ping: ${lastPingMs}ms"
     }
 }

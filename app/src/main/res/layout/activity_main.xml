@@ -76,6 +76,12 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
+                        <com.juliusx.gamespace.Cyber3DCoreView
+                            android:id="@+id/mainCyber3dCore"
+                            android:layout_width="56dp"
+                            android:layout_height="56dp"
+                            android:layout_marginEnd="10dp" />
+
                         <Button
                             android:id="@+id/btnMasterPower"
                             android:layout_width="0dp"
@@ -105,7 +111,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:fontFamily="monospace"
-                        android:text="ON · Game Turbo Floating Sidebar &amp; Macro Armed"
+                        android:text="ON · 3D Core + AI Trigger + Ping Guard Armed"
                         android:textColor="#10B981"
                         android:textSize="10sp" />
 
@@ -184,7 +190,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="2. Head-Drag Macro Assist"
+                        android:text="2. Smart AI Trigger Gesture (2-Stage Drag)"
                         android:textColor="#F4F4F5"
                         android:textSize="11sp"
                         android:textStyle="bold" />

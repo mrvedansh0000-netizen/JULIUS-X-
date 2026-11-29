@@ -36,7 +36,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPocoSummary: TextView
     private lateinit var btnMasterPower: Button
     private lateinit var tvMasterPowerState: TextView
+    private lateinit var mainCyber3dCore: Cyber3DCoreView
     private var powerPulseAnimator: ObjectAnimator? = null
+    private var pingTickCounter = 0
 
     private lateinit var tabEngine: View
     private lateinit var tabSens: View
@@ -82,6 +84,7 @@ class MainActivity : AppCompatActivity() {
         tvPocoSummary = findViewById(R.id.tvPocoSummary)
         btnMasterPower = findViewById(R.id.btnMasterPower)
         tvMasterPowerState = findViewById(R.id.tvMasterPowerState)
+        mainCyber3dCore = findViewById(R.id.mainCyber3dCore)
 
         updateShizukuStatus(tvShizukuStatus)
         updateMacroStatus(tvMacroStatus)
@@ -96,7 +99,12 @@ class MainActivity : AppCompatActivity() {
             if (fpsSamples.size >= 30) fpsSamples.removeFirst()
             fpsSamples.addLast(fps)
             val low1Pct = fpsSamples.minOrNull() ?: fps
-            tvLiveFps.text = "$fps FPS  ·  1% Low $low1Pct"
+            if (pingTickCounter % 3 == 0) {
+                ShizukuBooster.measurePingMs { }
+            }
+            pingTickCounter++
+            val ping = ShizukuBooster.lastPingMs
+            tvLiveFps.text = "$fps FPS  ·  1% Low $low1Pct  ·  ${ping}ms"
             tvLiveHealth.text = ShizukuBooster.getDeviceHealthStats(this)
             frameGraphView.pushFps(fps)
         }
@@ -122,12 +130,15 @@ class MainActivity : AppCompatActivity() {
         for (i in tabs.indices) {
             if (i == index) {
                 tabs[i].visibility = View.VISIBLE
+                tabs[i].cameraDistance = 8000f
                 tabs[i].alpha = 0f
-                tabs[i].translationY = 22f
+                tabs[i].translationY = 24f
+                tabs[i].rotationY = -10f
                 tabs[i].animate()
                     .alpha(1f)
                     .translationY(0f)
-                    .setDuration(240L)
+                    .rotationY(0f)
+                    .setDuration(260L)
                     .setInterpolator(DecelerateInterpolator())
                     .start()
             } else {
@@ -145,11 +156,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshMasterPowerUi() {
         val isOn = EnginePrefs.isEngineMasterOn(this)
+        mainCyber3dCore.setActiveMode(isOn)
+        mainCyber3dCore.setSpeedMultiplier(if (isOn) 1.25f else 0.35f)
         btnMasterPower.text = if (isOn) "JULIUS X: ON  (TAP TO TURN OFF)" else "JULIUS X: OFF  (TAP TO ACTIVATE)"
         btnMasterPower.setBackgroundColor(Color.parseColor(if (isOn) "#FF2E4C" else "#181A22"))
         btnMasterPower.setTextColor(Color.parseColor(if (isOn) "#FFFFFF" else "#A1A1AA"))
         tvMasterPowerState.text = if (isOn) {
-            "ON · Game Turbo Floating Sidebar & Macro Armed"
+            "ON · 3D Core + AI Trigger + Ping Guard Armed"
         } else {
             "OFF · Floating Overlays & Services Stopped"
         }

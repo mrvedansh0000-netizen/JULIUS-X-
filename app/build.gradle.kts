@@ -11,8 +11,8 @@ android {
         applicationId = "com.juliusx.gamespace"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "5.0-GAME-TURBO"
+        versionCode = 6
+        versionName = "6.0-3D-TRIGGER"
     }
 
     buildTypes {

@@ -32,6 +32,7 @@ class JuliusAutoDetectService : Service() {
     private var crosshairView: HeadLevelCrosshairView? = null
     private var fpsMonitor: FpsMonitor? = null
     private var activeGamePackage: String? = null
+    private var hudPingTick = 0
 
     private val overlayUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -192,16 +193,19 @@ class JuliusAutoDetectService : Service() {
             if (expanded) {
                 tvEdgePill.visibility = View.GONE
                 panelDeck.visibility = View.VISIBLE
+                panelDeck.cameraDistance = 6000f
                 panelDeck.alpha = 0f
-                panelDeck.translationX = 60f
+                panelDeck.translationX = 64f
+                panelDeck.rotationY = 24f
                 panelDeck.scaleX = 0.88f
                 panelDeck.scaleY = 0.92f
                 panelDeck.animate()
                     .alpha(1f)
                     .translationX(0f)
+                    .rotationY(0f)
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setDuration(230L)
+                    .setDuration(250L)
                     .setInterpolator(android.view.animation.DecelerateInterpolator())
                     .start()
             } else {
@@ -377,8 +381,13 @@ class JuliusAutoDetectService : Service() {
 
         fpsMonitor = FpsMonitor { fps ->
             val modeLabel = EnginePrefs.getPerfMode(this)
-            tvEdgePill.text = "⚡ JX\n$fps FPS"
-            tvFps.text = "JULIUS X | $fps FPS ($modeLabel)"
+            if (hudPingTick % 3 == 0) {
+                ShizukuBooster.measurePingMs { }
+            }
+            hudPingTick++
+            val ping = ShizukuBooster.lastPingMs
+            tvEdgePill.text = "⚡ JX\n$fps FPS · ${ping}ms"
+            tvFps.text = "JULIUS X | $fps FPS · ${ping}ms ($modeLabel)"
             tvHealth.text = ShizukuBooster.getDeviceHealthStats(this)
         }
         fpsMonitor?.start()
@@ -499,7 +508,7 @@ class JuliusAutoDetectService : Service() {
                                     } catch (_: Exception) {
                                     }
                                 }
-                            }, duration + 60L)
+                            }, duration + 90L)
                         }
                     }
                     true

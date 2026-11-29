@@ -1,15 +1,12 @@
 package com.juliusx.gamespace
 
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
-import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
 import androidx.appcompat.app.AppCompatActivity
 
 class SplashActivity : AppCompatActivity() {
@@ -19,72 +16,73 @@ class SplashActivity : AppCompatActivity() {
 
         CyberVoicePlayer.playStartupVoice(applicationContext)
 
-        val outerRing = findViewById<View>(R.id.splashOuterRing)
-        val ring = findViewById<View>(R.id.splashRing)
-        val glow = findViewById<View>(R.id.splashGlow)
+        val core3d = findViewById<Cyber3DCoreView>(R.id.splash3dCore)
+        val shockwave = findViewById<View>(R.id.splashShockwave)
         val sweep = findViewById<View>(R.id.splashSweepLine)
         val title = findViewById<View>(R.id.splashTitle)
-        val root = findViewById<View>(android.R.id.content)
+        val subtitle = findViewById<View>(R.id.splashSubtitle)
 
-        root.alpha = 0f
-        root.scaleX = 0.92f
-        root.scaleY = 0.92f
-        root.animate()
+        core3d.setActiveMode(true)
+        core3d.setSpeedMultiplier(2.2f)
+        core3d.cameraDistance = 8000f
+        core3d.alpha = 0f
+        core3d.scaleX = 0.5f
+        core3d.scaleY = 0.5f
+        core3d.rotationY = -28f
+        core3d.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(600L)
+            .rotationY(0f)
+            .setDuration(750L)
             .setInterpolator(DecelerateInterpolator())
             .start()
 
-        ObjectAnimator.ofFloat(outerRing, "rotation", 0f, 360f).apply {
-            duration = 4200L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            start()
-        }
-
-        ObjectAnimator.ofFloat(ring, "rotation", 0f, -360f).apply {
-            duration = 2800L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            start()
-        }
-
-        ObjectAnimator.ofPropertyValuesHolder(
-            glow,
-            PropertyValuesHolder.ofFloat("scaleX", 0.85f, 1.25f),
-            PropertyValuesHolder.ofFloat("scaleY", 0.85f, 1.25f),
-            PropertyValuesHolder.ofFloat("alpha", 0.35f, 0.9f)
-        ).apply {
-            duration = 950L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            start()
-        }
+        shockwave.scaleX = 0.4f
+        shockwave.scaleY = 0.4f
+        shockwave.alpha = 0.85f
+        shockwave.animate()
+            .scaleX(2.15f)
+            .scaleY(2.15f)
+            .alpha(0f)
+            .setStartDelay(180L)
+            .setDuration(920L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
 
         title.alpha = 0f
-        title.translationY = 26f
+        title.scaleX = 2.1f
+        title.scaleY = 2.1f
         title.animate()
             .alpha(1f)
-            .translationY(0f)
-            .setStartDelay(180L)
-            .setDuration(550L)
-            .setInterpolator(DecelerateInterpolator())
+            .scaleX(1f)
+            .scaleY(1f)
+            .setStartDelay(220L)
+            .setDuration(520L)
+            .setInterpolator(OvershootInterpolator(1.3f))
             .start()
 
         sweep.scaleX = 0f
         sweep.animate()
             .scaleX(1f)
-            .setStartDelay(280L)
-            .setDuration(650L)
+            .setStartDelay(360L)
+            .setDuration(600L)
             .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        subtitle.alpha = 0f
+        subtitle.translationY = 14f
+        subtitle.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay(440L)
+            .setDuration(420L)
             .start()
 
         Handler(Looper.getMainLooper()).postDelayed({
             startActivity(Intent(this, MainActivity::class.java))
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
             finish()
-        }, 2350L)
+        }, 2400L)
     }
 }

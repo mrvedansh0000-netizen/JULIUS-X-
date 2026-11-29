@@ -10,7 +10,7 @@
         android:background="#CCFF2E4C"
         android:fontFamily="monospace"
         android:gravity="center"
-        android:text="HEAD\nDRAG"
+        android:text="AI\nTRIG"
         android:textColor="#FFFFFF"
         android:textSize="10sp"
         android:textStyle="bold" />
