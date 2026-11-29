@@ -21,6 +21,8 @@ class JuliusAutoDetectService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var windowManager: WindowManager
     private var hudView: View? = null
+    private var macroTriggerView: View? = null
+    private var macroTriggerParams: WindowManager.LayoutParams? = null
     private var crosshairView: HeadLevelCrosshairView? = null
     private var fpsMonitor: FpsMonitor? = null
     private var activeGamePackage: String? = null
@@ -32,6 +34,11 @@ class JuliusAutoDetectService : Service() {
                 if (activeGamePackage != null) showHorizonCrosshair()
             } else {
                 removeHorizonCrosshair()
+            }
+            if (EnginePrefs.getMacroLevel(this@JuliusAutoDetectService) != "OFF") {
+                if (activeGamePackage != null) showMacroTriggerOverlay()
+            } else {
+                removeMacroTriggerOverlay()
             }
         }
     }
@@ -77,6 +84,9 @@ class JuliusAutoDetectService : Service() {
         if (EnginePrefs.isHorizonEnabled(this)) {
             showHorizonCrosshair()
         }
+        if (EnginePrefs.getMacroLevel(this) != "OFF") {
+            showMacroTriggerOverlay()
+        }
     }
 
     private fun showFloatingHud(gamePkg: String) {
@@ -119,6 +129,10 @@ class JuliusAutoDetectService : Service() {
         val btnAimSmg = view.findViewById<Button>(R.id.btnDeckSmg)
         val btnDeckPoco = view.findViewById<Button>(R.id.btnDeckPocoM7)
 
+        val btnDeckMacroOff = view.findViewById<Button>(R.id.btnDeckMacroOff)
+        val btnDeckMacroPro = view.findViewById<Button>(R.id.btnDeckMacroPro)
+        val btnDeckMacroMax = view.findViewById<Button>(R.id.btnDeckMacroMax)
+
         val switchHorizon = view.findViewById<Switch>(R.id.switchHorizonGuide)
         val switchDnd = view.findViewById<Switch>(R.id.switchDndMode)
         val btnBoost = view.findViewById<Button>(R.id.btnInstantClean)
@@ -131,6 +145,7 @@ class JuliusAutoDetectService : Service() {
         fun refreshDeckButtons() {
             val mode = EnginePrefs.getPerfMode(this)
             val weapon = EnginePrefs.getWeaponStyle(this)
+            val macro = EnginePrefs.getMacroLevel(this)
 
             val mapping = listOf("ECO" to btnEco, "BAL" to btnBal, "RISE" to btnRise, "WILD" to btnWild)
             for ((key, btn) in mapping) {
@@ -149,6 +164,20 @@ class JuliusAutoDetectService : Service() {
             btnAimOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
             btnAimSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
             btnAimSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
+
+            val macroButtons = listOf("OFF" to btnDeckMacroOff, "PRO" to btnDeckMacroPro, "MAX" to btnDeckMacroMax)
+            for ((mKey, mBtn) in macroButtons) {
+                val active = mKey == macro
+                mBtn.setBackgroundColor(
+                    if (active) Color.parseColor(if (mKey == "OFF") "#F4F4F5" else "#FF2E4C")
+                    else Color.parseColor("#181A22")
+                )
+                mBtn.setTextColor(
+                    if (active) Color.parseColor(if (mKey == "OFF") "#07070A" else "#FFFFFF")
+                    else Color.parseColor("#A1A1AA")
+                )
+            }
+
             switchHorizon.isChecked = EnginePrefs.isHorizonEnabled(this)
             switchDnd.isChecked = EnginePrefs.isDndEnabled(this)
         }
@@ -210,6 +239,7 @@ class JuliusAutoDetectService : Service() {
         btnAimOneTap.setOnClickListener {
             EnginePrefs.setWeaponStyle(this, "ONE_TAP")
             EnginePrefs.setAimMode(this, "HEAD_DRAG")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
             refreshDeckButtons()
             crosshairView?.syncFromPrefs(this)
         }
@@ -217,6 +247,7 @@ class JuliusAutoDetectService : Service() {
         btnAimSmg.setOnClickListener {
             EnginePrefs.setWeaponStyle(this, "SMG_SPRAY")
             EnginePrefs.setAimMode(this, "SMOOTH")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
             refreshDeckButtons()
             crosshairView?.syncFromPrefs(this)
         }
@@ -226,6 +257,25 @@ class JuliusAutoDetectService : Service() {
             ShizukuBooster.applyPocoM7FullBoost(this, gamePkg)
             refreshDeckButtons()
             showHorizonCrosshair()
+            showMacroTriggerOverlay()
+        }
+
+        btnDeckMacroOff.setOnClickListener {
+            EnginePrefs.setMacroLevel(this, "OFF")
+            refreshDeckButtons()
+            removeMacroTriggerOverlay()
+        }
+
+        btnDeckMacroPro.setOnClickListener {
+            EnginePrefs.setMacroLevel(this, "PRO")
+            refreshDeckButtons()
+            showMacroTriggerOverlay()
+        }
+
+        btnDeckMacroMax.setOnClickListener {
+            EnginePrefs.setMacroLevel(this, "MAX")
+            refreshDeckButtons()
+            showMacroTriggerOverlay()
         }
 
         fpsMonitor = FpsMonitor { fps ->
@@ -251,6 +301,123 @@ class JuliusAutoDetectService : Service() {
         }
 
         windowManager.addView(view, params)
+    }
+
+    private fun showMacroTriggerOverlay() {
+        if (macroTriggerView != null) return
+
+        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutFlag,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            x = EnginePrefs.getMacroPosX(this@JuliusAutoDetectService)
+            y = EnginePrefs.getMacroPosY(this@JuliusAutoDetectService)
+        }
+        macroTriggerParams = params
+
+        val view = LayoutInflater.from(this).inflate(R.layout.layout_macro_trigger, null)
+        macroTriggerView = view
+        val btnMacro = view.findViewById<TextView>(R.id.btnFloatingMacro)
+
+        var startX = 0
+        var startY = 0
+        var touchX = 0f
+        var touchY = 0f
+        var dragging = false
+
+        btnMacro.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = params.x
+                    startY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    dragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (touchX - event.rawX).toInt()
+                    val dy = (touchY - event.rawY).toInt()
+                    if (abs(dx) > 12 || abs(dy) > 12) {
+                        dragging = true
+                        params.x = (startX + dx).coerceAtLeast(16)
+                        params.y = (startY + dy).coerceAtLeast(24)
+                        try {
+                            windowManager.updateViewLayout(view, params)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        EnginePrefs.saveMacroPos(this@JuliusAutoDetectService, params.x, params.y)
+                    } else {
+                        val service = JuliusMacroService.instance
+                        if (service == null) {
+                            android.widget.Toast.makeText(
+                                this@JuliusAutoDetectService,
+                                "Enable JULIUS X Macro in Accessibility Settings",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            val loc = IntArray(2)
+                            v.getLocationOnScreen(loc)
+                            val cx = loc[0] + v.width / 2f
+                            val cy = loc[1] + v.height / 2f
+                            val duration = EnginePrefs.getMacroSpeedMs(this@JuliusAutoDetectService).toLong()
+
+                            // Temporarily pass touch straight through to Free Fire underneath
+                            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            try {
+                                windowManager.updateViewLayout(view, params)
+                            } catch (_: Exception) {
+                            }
+
+                            handler.postDelayed({
+                                service.triggerHeadDrag(cx, cy, this@JuliusAutoDetectService)
+                            }, 16L)
+
+                            handler.postDelayed({
+                                macroTriggerView?.let { activeView ->
+                                    params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                                    try {
+                                        windowManager.updateViewLayout(activeView, params)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }, duration + 60L)
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        windowManager.addView(view, params)
+    }
+
+    private fun removeMacroTriggerOverlay() {
+        macroTriggerView?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Exception) {
+            }
+            macroTriggerView = null
+            macroTriggerParams = null
+        }
     }
 
     private fun showHorizonCrosshair() {
@@ -290,6 +457,7 @@ class JuliusAutoDetectService : Service() {
     private fun removeOverlays() {
         fpsMonitor?.stop()
         removeHorizonCrosshair()
+        removeMacroTriggerOverlay()
         hudView?.let {
             windowManager.removeView(it)
             hudView = null

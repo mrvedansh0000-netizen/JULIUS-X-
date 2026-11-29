@@ -24,6 +24,7 @@ import rikka.shizuku.Shizuku
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvShizukuStatus: TextView
+    private lateinit var tvMacroStatus: TextView
     private lateinit var tvLiveFps: TextView
     private lateinit var tvLiveHealth: TextView
     private lateinit var frameGraphView: FrameGraphView
@@ -66,6 +67,7 @@ class MainActivity : AppCompatActivity() {
         navLag = findViewById(R.id.navLag)
 
         tvShizukuStatus = findViewById(R.id.tvShizukuStatus)
+        tvMacroStatus = findViewById(R.id.tvMacroStatus)
         tvLiveFps = findViewById(R.id.tvLiveFps)
         tvLiveHealth = findViewById(R.id.tvLiveHealth)
         frameGraphView = findViewById(R.id.frameGraphView)
@@ -73,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         tvPocoSummary = findViewById(R.id.tvPocoSummary)
 
         updateShizukuStatus(tvShizukuStatus)
+        updateMacroStatus(tvMacroStatus)
         setupTabs()
         setupEngineTab()
         setupSensTab()
@@ -89,6 +92,12 @@ class MainActivity : AppCompatActivity() {
             frameGraphView.pushFps(fps)
         }
         fpsMonitor?.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::tvShizukuStatus.isInitialized) updateShizukuStatus(tvShizukuStatus)
+        if (::tvMacroStatus.isInitialized) updateMacroStatus(tvMacroStatus)
     }
 
     private fun setupTabs() {
@@ -114,6 +123,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupEngineTab() {
         val btnConnectShizuku = findViewById<Button>(R.id.btnConnectShizuku)
+        val btnEnableMacroAssist = findViewById<Button>(R.id.btnEnableMacroAssist)
+        val btnQuickOneTap = findViewById<Button>(R.id.btnQuickOneTap)
+        val btnQuickSmg = findViewById<Button>(R.id.btnQuickSmg)
+        val btnMacroOff = findViewById<Button>(R.id.btnMacroOff)
+        val btnMacroPro = findViewById<Button>(R.id.btnMacroPro)
+        val btnMacroMax = findViewById<Button>(R.id.btnMacroMax)
         val btnPocoM7Auto = findViewById<Button>(R.id.btnPocoM7Auto)
         val btnStartEngine = findViewById<Button>(R.id.btnStartEngine)
         val btnLaunchFreeFire = findViewById<Button>(R.id.btnLaunchFreeFire)
@@ -124,14 +139,48 @@ class MainActivity : AppCompatActivity() {
             updateShizukuStatus(tvShizukuStatus)
         }
 
+        btnEnableMacroAssist.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            Toast.makeText(this, "Tap 'JULIUS X Head-Drag Macro' & turn ON", Toast.LENGTH_LONG).show()
+        }
+
+        btnQuickOneTap.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "ONE_TAP")
+            EnginePrefs.setAimMode(this, "HEAD_DRAG")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
+            syncAllUiFromPrefs()
+        }
+
+        btnQuickSmg.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "SMG_SPRAY")
+            EnginePrefs.setAimMode(this, "SMOOTH")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
+            syncAllUiFromPrefs()
+        }
+
+        btnMacroOff.setOnClickListener {
+            EnginePrefs.setMacroLevel(this, "OFF")
+            syncAllUiFromPrefs()
+        }
+
+        btnMacroPro.setOnClickListener {
+            EnginePrefs.setMacroLevel(this, "PRO")
+            syncAllUiFromPrefs()
+        }
+
+        btnMacroMax.setOnClickListener {
+            EnginePrefs.setMacroLevel(this, "MAX")
+            syncAllUiFromPrefs()
+        }
+
         btnPocoM7Auto.setOnClickListener {
             EnginePrefs.applyPocoM7ProPreset(this)
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
             ShizukuBooster.applyPocoM7FullBoost(this, targetPkg)
             syncAllUiFromPrefs()
             startEngineService(silent = true)
-            tvPocoSummary.text = "ACTIVE · 440 DPI · Head-Drag (86%) · Smooth 0.85x · Touch 7/7"
-            Toast.makeText(this, "POCO M7 Pro 1-Click Setup Applied!", Toast.LENGTH_LONG).show()
+            tvPocoSummary.text = "ACTIVE · 440 DPI · Macro MAX (75ms) · Smooth 0.85x"
+            Toast.makeText(this, "POCO M7 Pro + Macro MAX Applied!", Toast.LENGTH_LONG).show()
         }
 
         btnStartEngine.setOnClickListener {
@@ -139,7 +188,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnLaunchFreeFire.setOnClickListener {
-            EnginePrefs.applyPocoM7ProPreset(this)
             val ffPkg = GameDetectorHelper.findFreeFirePackage(this)
             if (ffPkg == null) {
                 Toast.makeText(this, "Install Free Fire / MAX first", Toast.LENGTH_SHORT).show()
@@ -163,6 +211,37 @@ class MainActivity : AppCompatActivity() {
 
         btnFollowInsta.setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/julius_primee/")))
+        }
+
+        refreshQuickButtons()
+    }
+
+    private fun refreshQuickButtons() {
+        val weapon = EnginePrefs.getWeaponStyle(this)
+        val macro = EnginePrefs.getMacroLevel(this)
+
+        val btnOneTap = findViewById<Button>(R.id.btnQuickOneTap)
+        val btnSmg = findViewById<Button>(R.id.btnQuickSmg)
+        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
+        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+        btnSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
+        btnSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
+
+        val macroMap = listOf(
+            "OFF" to findViewById<Button>(R.id.btnMacroOff),
+            "PRO" to findViewById<Button>(R.id.btnMacroPro),
+            "MAX" to findViewById<Button>(R.id.btnMacroMax)
+        )
+        for ((k, b) in macroMap) {
+            val active = k == macro
+            b.setBackgroundColor(
+                if (active) Color.parseColor(if (k == "OFF") "#F4F4F5" else "#FF2E4C")
+                else Color.parseColor("#181A22")
+            )
+            b.setTextColor(
+                if (active) Color.parseColor(if (k == "OFF") "#07070A" else "#FFFFFF")
+                else Color.parseColor("#A1A1AA")
+            )
         }
     }
 
@@ -279,6 +358,9 @@ class MainActivity : AppCompatActivity() {
         val tvOffset = findViewById<TextView>(R.id.tvHorizonOffsetVal)
         val seekScale = findViewById<SeekBar>(R.id.seekReticleScale)
         val tvScale = findViewById<TextView>(R.id.tvReticleScaleVal)
+        val seekMacroLift = findViewById<SeekBar>(R.id.seekMacroLift)
+        val tvMacroLift = findViewById<TextView>(R.id.tvMacroLiftVal)
+        val switchMacroJHook = findViewById<Switch>(R.id.switchMacroJHook)
         val switchCircle = findViewById<Switch>(R.id.switchAdaptiveCircle)
         val switchHorizon = findViewById<Switch>(R.id.switchHudHorizon)
 
@@ -293,9 +375,11 @@ class MainActivity : AppCompatActivity() {
             val off = EnginePrefs.getHorizonOffsetDp(this)
             val sc = EnginePrefs.getReticleScale(this)
             val st = EnginePrefs.getReticleStyle(this)
+            val lift = EnginePrefs.getMacroLiftPx(this)
             tvPrecision.text = "$lock%"
             tvOffset.text = "${off} dp"
             tvScale.text = String.format("%.1fx", sc)
+            tvMacroLift.text = "${lift} px"
 
             val styles = listOf("CIRCLE" to btnCircle, "BRACKETS" to btnBrackets, "CROSS" to btnCross, "DOT" to btnDot)
             for ((name, btn) in styles) {
@@ -345,6 +429,25 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+
+        // 120..340 mapped as 0..22 (step 10px)
+        seekMacroLift.max = 22
+        seekMacroLift.progress = ((EnginePrefs.getMacroLiftPx(this) - 120) / 10).coerceIn(0, 22)
+        seekMacroLift.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    EnginePrefs.setMacroLiftPx(this@MainActivity, 120 + p * 10)
+                    refreshPreview()
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        switchMacroJHook.isChecked = EnginePrefs.isMacroJHook(this)
+        switchMacroJHook.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setMacroJHook(this, checked)
+        }
 
         switchCircle.isChecked = EnginePrefs.isCircularEnabled(this)
         switchCircle.setOnCheckedChangeListener { _, checked ->
@@ -405,12 +508,16 @@ class MainActivity : AppCompatActivity() {
         findViewById<SeekBar>(R.id.seekPrecisionLock).progress = EnginePrefs.getPrecisionLockPct(this)
         findViewById<SeekBar>(R.id.seekHorizonOffset).progress = (EnginePrefs.getHorizonOffsetDp(this) + 48).coerceIn(0, 72)
         findViewById<SeekBar>(R.id.seekReticleScale).progress = (((EnginePrefs.getReticleScale(this) - 0.6f) * 10f).toInt()).coerceIn(0, 12)
+        findViewById<SeekBar>(R.id.seekMacroLift).progress = ((EnginePrefs.getMacroLiftPx(this) - 120) / 10).coerceIn(0, 22)
+        findViewById<TextView>(R.id.tvMacroLiftVal).text = "${EnginePrefs.getMacroLiftPx(this)} px"
+        findViewById<Switch>(R.id.switchMacroJHook).isChecked = EnginePrefs.isMacroJHook(this)
         findViewById<Switch>(R.id.switchAdaptiveCircle).isChecked = EnginePrefs.isCircularEnabled(this)
         findViewById<Switch>(R.id.switchHudHorizon).isChecked = EnginePrefs.isHorizonEnabled(this)
         findViewById<Switch>(R.id.switchSmoothGraphics).isChecked = EnginePrefs.isSmoothGraphics(this)
         findViewById<Switch>(R.id.switchMaxTouchSpeed).isChecked = EnginePrefs.isMaxTouchSpeed(this)
         findViewById<Switch>(R.id.switchZeroLagDnd).isChecked = EnginePrefs.isDndEnabled(this)
         findViewById<HeadLevelCrosshairView>(R.id.previewCrosshairView).syncFromPrefs(this)
+        refreshQuickButtons()
         refreshSensitivityOutput()
     }
 
@@ -463,6 +570,16 @@ class MainActivity : AppCompatActivity() {
         } else {
             tv.text = "SHIZUKU ENGINE: NOT CONNECTED"
             tv.setTextColor(Color.parseColor("#FF2E4C"))
+        }
+    }
+
+    private fun updateMacroStatus(tv: TextView) {
+        if (JuliusMacroService.isMacroServiceEnabled(this)) {
+            tv.text = "MACRO ASSIST: READY (TAP HEAD BUTTON)"
+            tv.setTextColor(Color.parseColor("#10B981"))
+        } else {
+            tv.text = "MACRO ASSIST: TAP ENABLE BELOW"
+            tv.setTextColor(Color.parseColor("#F59E0B"))
         }
     }
 }

@@ -107,6 +107,64 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("dnd_enabled", enabled).apply()
     }
 
+    fun getMacroLevel(context: Context): String =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("macro_level", "MAX") ?: "MAX"
+
+    fun setMacroLevel(context: Context, level: String) {
+        val weapon = getWeaponStyle(context)
+        val speedMs = when {
+            level == "OFF" -> 110
+            weapon == "SMG_SPRAY" && level == "MAX" -> 145
+            weapon == "SMG_SPRAY" -> 185
+            level == "MAX" -> 75
+            else -> 95
+        }
+        val liftPx = when {
+            level == "OFF" -> 200
+            weapon == "SMG_SPRAY" && level == "MAX" -> 185
+            weapon == "SMG_SPRAY" -> 155
+            level == "MAX" -> 280
+            else -> 235
+        }
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString("macro_level", level)
+            .putInt("macro_speed_ms", speedMs)
+            .putInt("macro_lift_px", liftPx)
+            .putBoolean("macro_j_hook", weapon != "SMG_SPRAY")
+            .apply()
+        notifyOverlay(context)
+    }
+
+    fun getMacroSpeedMs(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_speed_ms", 75)
+
+    fun getMacroLiftPx(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_lift_px", 280)
+
+    fun setMacroLiftPx(context: Context, px: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("macro_lift_px", px).apply()
+    }
+
+    fun isMacroJHook(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("macro_j_hook", true)
+
+    fun setMacroJHook(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("macro_j_hook", enabled).apply()
+    }
+
+    fun getMacroPosX(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_pos_x", 160)
+
+    fun getMacroPosY(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_pos_y", 520)
+
+    fun saveMacroPos(context: Context, x: Int, y: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putInt("macro_pos_x", x)
+            .putInt("macro_pos_y", y)
+            .apply()
+    }
+
     fun applyPocoM7ProPreset(context: Context) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putInt("dpi", 440)
@@ -122,6 +180,10 @@ object EnginePrefs {
             .putBoolean("smooth_graphics", true)
             .putBoolean("max_touch_speed", true)
             .putBoolean("dnd_enabled", true)
+            .putString("macro_level", "MAX")
+            .putInt("macro_speed_ms", 75)
+            .putInt("macro_lift_px", 280)
+            .putBoolean("macro_j_hook", true)
             .putBoolean("poco_m7_applied", true)
             .apply()
         notifyOverlay(context)

@@ -11,8 +11,8 @@ android {
         applicationId = "com.juliusx.gamespace"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0-POCO-M7"
+        versionCode = 3
+        versionName = "3.0-MACRO-POCO-M7"
     }
 
     buildTypes {

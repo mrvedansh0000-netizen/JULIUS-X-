@@ -92,6 +92,25 @@
             <Button android:id="@+id/btnDeckPocoM7" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:backgroundTint="#181A22" android:padding="0dp" android:text="POCO M7" android:textColor="#F4F4F5" android:textSize="9sp" />
         </LinearLayout>
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Head-Drag Macro"
+            android:textColor="#A1A1AA"
+            android:textSize="10sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnDeckMacroOff" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="OFF" android:textSize="9sp" />
+            <Button android:id="@+id/btnDeckMacroPro" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="PRO" android:textSize="9sp" />
+            <Button android:id="@+id/btnDeckMacroMax" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:padding="0dp" android:text="MAX" android:textSize="9sp" android:textStyle="bold" />
+        </LinearLayout>
+
         <Switch
             android:id="@+id/switchHorizonGuide"
             android:layout_width="match_parent"

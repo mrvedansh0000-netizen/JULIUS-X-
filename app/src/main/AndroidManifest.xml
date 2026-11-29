@@ -40,6 +40,19 @@
                 android:value="game_overlay_and_fps_monitor" />
         </service>
 
+        <service
+            android:name=".JuliusMacroService"
+            android:exported="true"
+            android:label="JULIUS X Head-Drag Macro"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/julius_macro_service" />
+        </service>
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

@@ -61,7 +61,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- 1-Click POCO M7 Pro Hero Card -->
+                <!-- SIMPLE 3-STEP QUICK SETUP + MACRO CONTROLLER -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -72,7 +72,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="POCO M7 · 1-CLICK PRO SETUP"
+                        android:text="QUICK SETUP · POCO M7 + HEAD MACRO"
                         android:textColor="#FF2E4C"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -83,17 +83,95 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:fontFamily="monospace"
-                        android:text="Sets 440 DPI · Head-Drag 86% · Smooth 0.85x · Touch 7/7"
+                        android:text="Step 1: Gun -> Step 2: Macro -> Step 3: 1-Click Launch"
                         android:textColor="#A1A1AA"
                         android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="1. Choose Gun Type"
+                        android:textColor="#F4F4F5"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnQuickOneTap"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:text="ONE-TAP HEAD"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnQuickSmg"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:text="SMG SPRAY"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="2. Head-Drag Macro Assist"
+                        android:textColor="#F4F4F5"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnMacroOff"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:text="OFF"
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/btnMacroPro"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:text="PRO DRAG"
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/btnMacroMax"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:text="MAX LOCK"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <Button
                         android:id="@+id/btnPocoM7Auto"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="14dp"
                         android:backgroundTint="#FF2E4C"
-                        android:text="1-CLICK POCO M7 AUTO-CALIBRATE"
+                        android:text="1-CLICK APPLY ALL (POCO M7 + MACRO)"
                         android:textColor="#FFFFFF"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -104,7 +182,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="#F4F4F5"
-                        android:text="LAUNCH FREE FIRE + SIDE OVERLAY"
+                        android:text="LAUNCH FREE FIRE + MACRO BUTTON"
                         android:textColor="#07070A"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -147,7 +225,7 @@
                         android:background="#0A0B0F" />
                 </LinearLayout>
 
-                <!-- Shizuku Binder & Engine Control -->
+                <!-- Shizuku + Macro Accessibility Status -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -157,19 +235,41 @@
                     android:padding="16dp">
 
                     <TextView
-                        android:id="@+id/tvShizukuStatus"
+                        android:id="@+id/tvMacroStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
+                        android:text="MACRO ASSIST: TAP ENABLE BELOW"
+                        android:textColor="#F59E0B"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnEnableMacroAssist"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="8dp"
+                        android:backgroundTint="#181A22"
+                        android:text="ENABLE MACRO ACCESSIBILITY (1 TAP)"
+                        android:textColor="#F4F4F5"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvShizukuStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:fontFamily="monospace"
                         android:text="SHIZUKU ENGINE: NOT CONNECTED"
                         android:textColor="#FF2E4C"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="10dp"
                         android:orientation="horizontal">
 
                         <Button
@@ -501,6 +601,12 @@
                     </LinearLayout>
                     <SeekBar android:id="@+id/seekReticleScale" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" />
 
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Macro Drag Lift" android:textColor="#F4F4F5" android:textSize="12sp" />
+                        <TextView android:id="@+id/tvMacroLiftVal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="280 px" android:textColor="#FF2E4C" android:textSize="12sp" />
+                    </LinearLayout>
+                    <SeekBar android:id="@+id/seekMacroLift" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" />
+
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="horizontal">
                         <Button android:id="@+id/btnStyleCircle" android:layout_width="0dp" android:layout_height="36dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:text="CIRCLE" android:textSize="9sp" />
                         <Button android:id="@+id/btnStyleBrackets" android:layout_width="0dp" android:layout_height="36dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:text="BRACKETS" android:textSize="9sp" />
@@ -508,7 +614,8 @@
                         <Button android:id="@+id/btnStyleDot" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="DOT" android:textSize="9sp" />
                     </LinearLayout>
 
-                    <Switch android:id="@+id/switchAdaptiveCircle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Adaptive Aim-Mode Circular Ring" android:textColor="#F4F4F5" android:textSize="12sp" />
+                    <Switch android:id="@+id/switchMacroJHook" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="J-Hook Drag Curve (One-Tap Boost)" android:textColor="#F4F4F5" android:textSize="12sp" />
+                    <Switch android:id="@+id/switchAdaptiveCircle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Adaptive Aim-Mode Circular Ring" android:textColor="#F4F4F5" android:textSize="12sp" />
                     <Switch android:id="@+id/switchHudHorizon" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Show Head-Horizon Overlay in Game" android:textColor="#F4F4F5" android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
