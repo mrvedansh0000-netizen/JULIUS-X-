@@ -30,6 +30,8 @@ class JuliusAutoDetectService : Service() {
     private val overlayUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             crosshairView?.syncFromPrefs(this@JuliusAutoDetectService)
+            hudView?.findViewById<TextView>(R.id.tvHudCoachNote)?.text =
+                EnginePrefs.getLastCoachNote(this@JuliusAutoDetectService)
             if (EnginePrefs.isHorizonEnabled(this@JuliusAutoDetectService)) {
                 if (activeGamePackage != null) showHorizonCrosshair()
             } else {
@@ -133,8 +135,14 @@ class JuliusAutoDetectService : Service() {
         val btnDeckMacroPro = view.findViewById<Button>(R.id.btnDeckMacroPro)
         val btnDeckMacroMax = view.findViewById<Button>(R.id.btnDeckMacroMax)
 
+        val tvHudCoachNote = view.findViewById<TextView>(R.id.tvHudCoachNote)
+        val btnHudHitBody = view.findViewById<Button>(R.id.btnHudHitBody)
+        val btnHudOverHead = view.findViewById<Button>(R.id.btnHudOverHead)
+        val btnHudHitHead = view.findViewById<Button>(R.id.btnHudHitHead)
+
         val switchHorizon = view.findViewById<Switch>(R.id.switchHorizonGuide)
         val switchDnd = view.findViewById<Switch>(R.id.switchDndMode)
+        val switchClarityHud = view.findViewById<Switch>(R.id.switchDisplayClarityHud)
         val btnBoost = view.findViewById<Button>(R.id.btnInstantClean)
 
         fun updateDeckVisibility(expanded: Boolean) {
@@ -178,8 +186,10 @@ class JuliusAutoDetectService : Service() {
                 )
             }
 
+            tvHudCoachNote.text = EnginePrefs.getLastCoachNote(this)
             switchHorizon.isChecked = EnginePrefs.isHorizonEnabled(this)
             switchDnd.isChecked = EnginePrefs.isDndEnabled(this)
+            switchClarityHud.isChecked = EnginePrefs.isDisplayClarityEnabled(this)
         }
 
         refreshDeckButtons()
@@ -278,6 +288,27 @@ class JuliusAutoDetectService : Service() {
             showMacroTriggerOverlay()
         }
 
+        btnHudHitBody.setOnClickListener {
+            val res = DragCoachEngine.recordShot(this, ShotOutcome.BODY)
+            tvHudCoachNote.text = res.headline
+            refreshDeckButtons()
+            crosshairView?.syncFromPrefs(this)
+        }
+
+        btnHudOverHead.setOnClickListener {
+            val res = DragCoachEngine.recordShot(this, ShotOutcome.OVER)
+            tvHudCoachNote.text = res.headline
+            refreshDeckButtons()
+            crosshairView?.syncFromPrefs(this)
+        }
+
+        btnHudHitHead.setOnClickListener {
+            val res = DragCoachEngine.recordShot(this, ShotOutcome.HEAD)
+            tvHudCoachNote.text = res.headline
+            refreshDeckButtons()
+            crosshairView?.syncFromPrefs(this)
+        }
+
         fpsMonitor = FpsMonitor { fps ->
             val modeLabel = EnginePrefs.getPerfMode(this)
             tvEdgePill.text = "$fps FPS ◂ $modeLabel"
@@ -294,6 +325,11 @@ class JuliusAutoDetectService : Service() {
         switchDnd.setOnCheckedChangeListener { _, isChecked ->
             EnginePrefs.setDndEnabled(this, isChecked)
             ShizukuBooster.setGameDnd(isChecked)
+        }
+
+        switchClarityHud.setOnCheckedChangeListener { _, isChecked ->
+            EnginePrefs.setDisplayClarityEnabled(this, isChecked)
+            ShizukuBooster.applyDisplayClarityBoost(isChecked)
         }
 
         btnBoost.setOnClickListener {

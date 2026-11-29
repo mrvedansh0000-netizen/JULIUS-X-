@@ -111,6 +111,29 @@
             <Button android:id="@+id/btnDeckMacroMax" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:padding="0dp" android:text="MAX" android:textSize="9sp" android:textStyle="bold" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tvHudCoachNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="#07070A"
+            android:fontFamily="monospace"
+            android:padding="6dp"
+            android:text="Coach: Tap Body/Over if shots miss"
+            android:textColor="#F59E0B"
+            android:textSize="9sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnHudHitBody" android:layout_width="0dp" android:layout_height="28dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:backgroundTint="#F59E0B" android:padding="0dp" android:text="HIT BODY" android:textColor="#07070A" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnHudOverHead" android:layout_width="0dp" android:layout_height="28dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:backgroundTint="#181A22" android:padding="0dp" android:text="OVER" android:textColor="#F4F4F5" android:textSize="9sp" />
+            <Button android:id="@+id/btnHudHitHead" android:layout_width="0dp" android:layout_height="28dp" android:layout_weight="1" android:backgroundTint="#10B981" android:padding="0dp" android:text="HEAD" android:textColor="#07070A" android:textSize="9sp" android:textStyle="bold" />
+        </LinearLayout>
+
         <Switch
             android:id="@+id/switchHorizonGuide"
             android:layout_width="match_parent"
@@ -126,6 +149,15 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="Game DND (Mute Alerts)"
+            android:textColor="#F4F4F5"
+            android:textSize="11sp" />
+
+        <Switch
+            android:id="@+id/switchDisplayClarityHud"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Display Clarity (Max Bright)"
             android:textColor="#F4F4F5"
             android:textSize="11sp" />
 

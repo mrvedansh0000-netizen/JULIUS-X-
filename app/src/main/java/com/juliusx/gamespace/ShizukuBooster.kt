@@ -56,6 +56,18 @@ object ShizukuBooster {
         if (EnginePrefs.isDndEnabled(context)) {
             setGameDnd(true)
         }
+        if (EnginePrefs.isDisplayClarityEnabled(context)) {
+            applyDisplayClarityBoost(true)
+        }
+    }
+
+    fun applyDisplayClarityBoost(enabled: Boolean) {
+        if (enabled) {
+            runCommand("settings put system screen_brightness_mode 0")
+            runCommand("settings put system screen_brightness 255")
+        } else {
+            runCommand("settings put system screen_brightness_mode 1")
+        }
     }
 
     fun applyPerformanceMode(context: Context, gamePackage: String, mode: String) {

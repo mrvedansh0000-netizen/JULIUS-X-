@@ -138,6 +138,10 @@ object EnginePrefs {
     fun getMacroSpeedMs(context: Context): Int =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_speed_ms", 75)
 
+    fun setMacroSpeedMs(context: Context, ms: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("macro_speed_ms", ms).apply()
+    }
+
     fun getMacroLiftPx(context: Context): Int =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_lift_px", 280)
 
@@ -150,6 +154,29 @@ object EnginePrefs {
 
     fun setMacroJHook(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("macro_j_hook", enabled).apply()
+    }
+
+    fun isAutoCoachEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("auto_coach", true)
+
+    fun setAutoCoachEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("auto_coach", enabled).apply()
+    }
+
+    fun isDisplayClarityEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("display_clarity", true)
+
+    fun setDisplayClarityEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("display_clarity", enabled).apply()
+    }
+
+    fun getLastCoachNote(context: Context): String =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString("last_coach_note", "Log 2-4 Body/Over hits to diagnose & auto-tune")
+            ?: "Log 2-4 Body/Over hits to diagnose & auto-tune"
+
+    fun setLastCoachNote(context: Context, note: String) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("last_coach_note", note).apply()
     }
 
     fun getMacroPosX(context: Context): Int =
@@ -180,10 +207,13 @@ object EnginePrefs {
             .putBoolean("smooth_graphics", true)
             .putBoolean("max_touch_speed", true)
             .putBoolean("dnd_enabled", true)
+            .putBoolean("auto_coach", true)
+            .putBoolean("display_clarity", true)
             .putString("macro_level", "MAX")
             .putInt("macro_speed_ms", 75)
             .putInt("macro_lift_px", 280)
             .putBoolean("macro_j_hook", true)
+            .putString("last_coach_note", "POCO M7 Pro + AI Coach Armed (440 DPI · 280px @ 75ms)")
             .putBoolean("poco_m7_applied", true)
             .apply()
         notifyOverlay(context)

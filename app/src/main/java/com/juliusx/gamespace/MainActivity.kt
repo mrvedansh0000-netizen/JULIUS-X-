@@ -134,6 +134,45 @@ class MainActivity : AppCompatActivity() {
         val btnLaunchFreeFire = findViewById<Button>(R.id.btnLaunchFreeFire)
         val btnFollowInsta = findViewById<Button>(R.id.btnFollowInsta)
 
+        val tvCoachDiag = findViewById<TextView>(R.id.tvCoachDiag)
+        val tvCoachShots = findViewById<TextView>(R.id.tvCoachShots)
+        val btnCoachBody = findViewById<Button>(R.id.btnCoachBody)
+        val btnCoachOver = findViewById<Button>(R.id.btnCoachOver)
+        val btnCoachHead = findViewById<Button>(R.id.btnCoachHead)
+        val switchAutoCoach = findViewById<Switch>(R.id.switchAutoCoach)
+
+        fun refreshCoachCard() {
+            tvCoachDiag.text = EnginePrefs.getLastCoachNote(this)
+            tvCoachShots.text = DragCoachEngine.getShotsSummary()
+            switchAutoCoach.isChecked = EnginePrefs.isAutoCoachEnabled(this)
+        }
+
+        switchAutoCoach.isChecked = EnginePrefs.isAutoCoachEnabled(this)
+        switchAutoCoach.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setAutoCoachEnabled(this, checked)
+        }
+
+        btnCoachBody.setOnClickListener {
+            val res = DragCoachEngine.recordShot(this, ShotOutcome.BODY)
+            syncAllUiFromPrefs()
+            tvCoachDiag.text = "${res.headline}\n${res.detail}"
+            tvCoachShots.text = DragCoachEngine.getShotsSummary()
+        }
+
+        btnCoachOver.setOnClickListener {
+            val res = DragCoachEngine.recordShot(this, ShotOutcome.OVER)
+            syncAllUiFromPrefs()
+            tvCoachDiag.text = "${res.headline}\n${res.detail}"
+            tvCoachShots.text = DragCoachEngine.getShotsSummary()
+        }
+
+        btnCoachHead.setOnClickListener {
+            val res = DragCoachEngine.recordShot(this, ShotOutcome.HEAD)
+            syncAllUiFromPrefs()
+            tvCoachDiag.text = "${res.headline}\n${res.detail}"
+            tvCoachShots.text = DragCoachEngine.getShotsSummary()
+        }
+
         btnConnectShizuku.setOnClickListener {
             ShizukuBooster.requestShizukuPermission()
             updateShizukuStatus(tvShizukuStatus)
@@ -179,8 +218,8 @@ class MainActivity : AppCompatActivity() {
             ShizukuBooster.applyPocoM7FullBoost(this, targetPkg)
             syncAllUiFromPrefs()
             startEngineService(silent = true)
-            tvPocoSummary.text = "ACTIVE · 440 DPI · Macro MAX (75ms) · Smooth 0.85x"
-            Toast.makeText(this, "POCO M7 Pro + Macro MAX Applied!", Toast.LENGTH_LONG).show()
+            tvPocoSummary.text = "ACTIVE · 440 DPI · Macro MAX (75ms) · Clarity MAX"
+            Toast.makeText(this, "POCO M7 Pro + AI Coach + Clarity Applied!", Toast.LENGTH_LONG).show()
         }
 
         btnStartEngine.setOnClickListener {
@@ -214,6 +253,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshQuickButtons()
+        refreshCoachCard()
     }
 
     private fun refreshQuickButtons() {
@@ -473,6 +513,7 @@ class MainActivity : AppCompatActivity() {
         val switchSmoothGfx = findViewById<Switch>(R.id.switchSmoothGraphics)
         val switchTouchSpeed = findViewById<Switch>(R.id.switchMaxTouchSpeed)
         val switchDnd = findViewById<Switch>(R.id.switchZeroLagDnd)
+        val switchClarity = findViewById<Switch>(R.id.switchDisplayClarity)
         val btnRunDeepBoost = findViewById<Button>(R.id.btnRunDeepBoost)
 
         switchSmoothGfx.isChecked = EnginePrefs.isSmoothGraphics(this)
@@ -491,12 +532,18 @@ class MainActivity : AppCompatActivity() {
             ShizukuBooster.setGameDnd(checked)
         }
 
+        switchClarity.isChecked = EnginePrefs.isDisplayClarityEnabled(this)
+        switchClarity.setOnCheckedChangeListener { _, checked ->
+            EnginePrefs.setDisplayClarityEnabled(this, checked)
+            ShizukuBooster.applyDisplayClarityBoost(checked)
+        }
+
         btnRunDeepBoost.setOnClickListener {
             val ffPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
             ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
             Toast.makeText(
                 this,
-                if (ShizukuBooster.isShizukuReady()) "5-Stage Zero-Lag + Smooth 0.85x Executed!"
+                if (ShizukuBooster.isShizukuReady()) "5-Stage Zero-Lag + Brightness Clarity Executed!"
                 else "Connect Shizuku first for privileged boost",
                 Toast.LENGTH_SHORT
             ).show()
@@ -506,6 +553,7 @@ class MainActivity : AppCompatActivity() {
     private fun syncAllUiFromPrefs() {
         findViewById<SeekBar>(R.id.seekDpi).progress = ((EnginePrefs.getDpi(this) - 240) / 10).coerceIn(0, 40)
         findViewById<SeekBar>(R.id.seekPrecisionLock).progress = EnginePrefs.getPrecisionLockPct(this)
+        findViewById<TextView>(R.id.tvPrecisionLockVal).text = "${EnginePrefs.getPrecisionLockPct(this)}%"
         findViewById<SeekBar>(R.id.seekHorizonOffset).progress = (EnginePrefs.getHorizonOffsetDp(this) + 48).coerceIn(0, 72)
         findViewById<SeekBar>(R.id.seekReticleScale).progress = (((EnginePrefs.getReticleScale(this) - 0.6f) * 10f).toInt()).coerceIn(0, 12)
         findViewById<SeekBar>(R.id.seekMacroLift).progress = ((EnginePrefs.getMacroLiftPx(this) - 120) / 10).coerceIn(0, 22)
@@ -516,6 +564,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<Switch>(R.id.switchSmoothGraphics).isChecked = EnginePrefs.isSmoothGraphics(this)
         findViewById<Switch>(R.id.switchMaxTouchSpeed).isChecked = EnginePrefs.isMaxTouchSpeed(this)
         findViewById<Switch>(R.id.switchZeroLagDnd).isChecked = EnginePrefs.isDndEnabled(this)
+        findViewById<Switch>(R.id.switchDisplayClarity).isChecked = EnginePrefs.isDisplayClarityEnabled(this)
+        findViewById<Switch>(R.id.switchAutoCoach).isChecked = EnginePrefs.isAutoCoachEnabled(this)
+        findViewById<TextView>(R.id.tvCoachDiag).text = EnginePrefs.getLastCoachNote(this)
+        findViewById<TextView>(R.id.tvCoachShots).text = DragCoachEngine.getShotsSummary()
         findViewById<HeadLevelCrosshairView>(R.id.previewCrosshairView).syncFromPrefs(this)
         refreshQuickButtons()
         refreshSensitivityOutput()

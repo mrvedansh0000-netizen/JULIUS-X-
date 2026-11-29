@@ -188,6 +188,96 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
+                <!-- AI DRAG COACH (2-4 SHOT BODY/OVER ANALYZER) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="#111217"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="AI DRAG COACH · 2-4 SHOT ANALYZER"
+                        android:textColor="#FF2E4C"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvCoachDiag"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="#0A0B0F"
+                        android:fontFamily="monospace"
+                        android:padding="10dp"
+                        android:text="Log 2-4 Body/Over hits to diagnose &amp; auto-tune"
+                        android:textColor="#F4F4F5"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/tvCoachShots"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="monospace"
+                        android:text="Last Shots: None logged yet"
+                        android:textColor="#A1A1AA"
+                        android:textSize="10sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnCoachBody"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="#F59E0B"
+                            android:text="+ HIT BODY"
+                            android:textColor="#07070A"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnCoachOver"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="#181A22"
+                            android:text="+ OVER HEAD"
+                            android:textColor="#F4F4F5"
+                            android:textSize="10sp" />
+
+                        <Button
+                            android:id="@+id/btnCoachHead"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="#10B981"
+                            android:text="+ HEAD"
+                            android:textColor="#07070A"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/switchAutoCoach"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Auto-Tune Macro After 2+ Body/Over Hits"
+                        android:textColor="#F4F4F5"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
                 <!-- Frame-Pacing Oscilloscope -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -667,6 +757,15 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:text="Priority Game DND &amp; Wi-Fi Ping Lock"
+                        android:textColor="#F4F4F5"
+                        android:textSize="12sp" />
+
+                    <Switch
+                        android:id="@+id/switchDisplayClarity"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Display Clarity Lock (Max Brightness 255)"
                         android:textColor="#F4F4F5"
                         android:textSize="12sp" />
 
