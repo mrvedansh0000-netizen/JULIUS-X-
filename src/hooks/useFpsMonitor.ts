@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  FpsExpanderTier,
+  GpuScaleTier,
+  TOUCH_RATE_OPTIONS,
+  TouchRateTier,
+  getFpsExpanderConfig,
+  getGpuScaleConfig,
+} from '../utils/sensitivityEngine';
 
 export interface FpsTelemetry {
   fps: number;
@@ -12,6 +20,13 @@ export interface FpsTelemetry {
   tempCelsius: number;
   batteryLevelPct: number | null;
   isCharging: boolean | null;
+  targetFpsCap: number | null;
+  expanderLabel: string;
+  touchPollingHz: number;
+  gpuScaleLabel: string;
+  deviceRamGb: number;
+  cpuCores: number;
+  deviceTierLabel: 'Low-End' | 'Mid-Range' | 'Flagship';
 }
 
 interface BatteryManagerLike {
@@ -30,6 +45,11 @@ export function useFpsMonitor(
   active: boolean,
   boostCount: number,
   zeroLagIsolation: boolean = true,
+  thermalGuard: boolean = false,
+  fpsExpanderTier: FpsExpanderTier = 'off',
+  diabloMode: boolean = false,
+  touchRateTier: TouchRateTier = 'standard',
+  gpuScaleTier: GpuScaleTier = 'smooth',
 ): FpsTelemetry {
   const [fps, setFps] = useState<number>(60);
   const [onePercentLowFps, setOnePercentLowFps] = useState<number>(58);
@@ -48,6 +68,18 @@ export function useFpsMonitor(
   const lastFrameRef = useRef<number>(performance.now());
   const frameCountRef = useRef<number>(0);
   const secondDeltasRef = useRef<number[]>([]);
+
+  const expanderCfg = getFpsExpanderConfig(fpsExpanderTier);
+  const gpuScaleCfg = getGpuScaleConfig(gpuScaleTier);
+  const touchPollingHz = TOUCH_RATE_OPTIONS.find((t) => t.tier === touchRateTier)?.hz ?? 120;
+
+  const navTyped = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { deviceMemory?: number })
+    : undefined;
+  const deviceRamGb = navTyped?.deviceMemory ?? 6;
+  const cpuCores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 8) : 8;
+  const deviceTierLabel: 'Low-End' | 'Mid-Range' | 'Flagship' =
+    deviceRamGb <= 4 || cpuCores <= 4 ? 'Low-End' : deviceRamGb >= 8 ? 'Flagship' : 'Mid-Range';
 
   useEffect(() => {
     let batteryRef: BatteryManagerLike | null = null;
@@ -83,11 +115,23 @@ export function useFpsMonitor(
 
   useEffect(() => {
     if (boostCount > 0) {
-      setFreeRamPct((prev) => Math.min(91, Math.max(prev + 9, 78)));
-      setTempCelsius((prev) => Number(Math.max(31.2, prev - 0.9).toFixed(1)));
+      setFreeRamPct((prev) => Math.min(92, Math.max(prev + 9, 82)));
       setStutterSpikes(0);
     }
   }, [boostCount]);
+
+  useEffect(() => {
+    setTempCelsius(() => {
+      let base = 35.4;
+      if (diabloMode) base += 1.4;
+      if (fpsExpanderTier === '90to120') base += 0.7;
+      else if (fpsExpanderTier === '60to90') base += 0.3;
+      if (gpuScaleTier === 'ultra-light') base -= 1.2;
+      else if (gpuScaleTier === 'smooth') base -= 0.6;
+      if (thermalGuard) base -= 2.6;
+      return Number(Math.max(29.8, Math.min(41.0, base)).toFixed(1));
+    });
+  }, [thermalGuard, fpsExpanderTier, diabloMode, gpuScaleTier]);
 
   useEffect(() => {
     if (!active) {
@@ -135,7 +179,11 @@ export function useFpsMonitor(
         }
 
         const rawLowFps = Math.min(measuredFps, Math.max(1, Math.round(1000 / Math.max(1, p99Delta))));
-        const isolatedJitter = zeroLagIsolation ? Math.min(varianceMs, varianceMs * 0.65) : varianceMs;
+        const scaleFactor =
+          gpuScaleTier === 'ultra-light' ? 0.42 : gpuScaleTier === 'smooth' ? 0.54 : 0.72;
+        const isolatedJitter = zeroLagIsolation
+          ? Math.min(varianceMs, varianceMs * scaleFactor)
+          : varianceMs;
 
         setFps(measuredFps);
         setOnePercentLowFps(rawLowFps);
@@ -171,7 +219,7 @@ export function useFpsMonitor(
         rafIdRef.current = null;
       }
     };
-  }, [active, zeroLagIsolation]);
+  }, [active, zeroLagIsolation, gpuScaleTier]);
 
   return {
     fps,
@@ -185,5 +233,12 @@ export function useFpsMonitor(
     tempCelsius,
     batteryLevelPct,
     isCharging,
+    targetFpsCap: expanderCfg.targetHz,
+    expanderLabel: expanderCfg.shortLabel,
+    touchPollingHz,
+    gpuScaleLabel: gpuScaleCfg.shortLabel,
+    deviceRamGb,
+    cpuCores,
+    deviceTierLabel,
   };
 }

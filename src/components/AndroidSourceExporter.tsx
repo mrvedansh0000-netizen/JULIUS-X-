@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Download, FileCode2, FolderOpen } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, FileCode2, FolderOpen } from 'lucide-react';
 import { ANDROID_PROJECT_FILES, AndroidSourceFile } from '../data/androidProjectFiles';
 import { buildZipBlob } from '../utils/zipBuilder';
 
@@ -164,23 +164,34 @@ export function AndroidSourceExporter() {
                 Upload <span className="font-mono text-zinc-100">JuliusXGameSpace-AndroidProject.zip</span> directly via GitHub <span className="font-mono text-zinc-100">Add file &gt; Upload files</span>. Then create 1 file named <span className="font-mono text-zinc-100">.github/workflows/build-apk.yml</span>, paste the workflow below, and download <span className="font-mono text-zinc-100">julius-x-debug-apk</span> from Actions.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleCopyWorkflow}
-              className="mt-3 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-[#16181F] px-3 py-1.5 text-xs font-semibold text-zinc-100 transition-colors hover:border-[#FF2E4C]/60"
-            >
-              {copiedWorkflow ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                  <span>Workflow YAML Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5 text-[#FF2E4C]" aria-hidden="true" />
-                  <span>Copy 1-File Workflow YAML</span>
-                </>
-              )}
-            </button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleCopyWorkflow}
+                className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-[#16181F] px-3 py-1.5 text-xs font-semibold text-zinc-100 transition-colors hover:border-[#FF2E4C]/60"
+              >
+                {copiedWorkflow ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                    <span>Workflow YAML Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 text-[#FF2E4C]" aria-hidden="true" />
+                    <span>Copy 1-File Workflow YAML</span>
+                  </>
+                )}
+              </button>
+              <a
+                href="https://github.com/mrvedansh0000-netizen/JULIUS-X-"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#FF2E4C] px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#FF4762]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Open JULIUS-X- Repo</span>
+              </a>
+            </div>
           </div>
 
           <div className="rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-4">

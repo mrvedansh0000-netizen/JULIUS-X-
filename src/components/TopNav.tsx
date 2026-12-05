@@ -1,7 +1,7 @@
 import React from 'react';
-import { Crosshair, Code2, Cpu, SlidersHorizontal, Zap } from 'lucide-react';
+import { Code2, Cpu, Crosshair, Puzzle, SlidersHorizontal, Zap } from 'lucide-react';
 
-export type ActiveTab = 'engine' | 'sensitivity' | 'hud' | 'source';
+export type ActiveTab = 'engine' | 'plugins' | 'sensitivity' | 'hud' | 'source';
 
 interface TopNavProps {
   activeTab: ActiveTab;
@@ -12,6 +12,7 @@ interface TopNavProps {
 
 const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'engine', label: 'Engine', icon: Cpu },
+  { id: 'plugins', label: 'Plugins', icon: Puzzle },
   { id: 'sensitivity', label: 'Sensitivity', icon: SlidersHorizontal },
   { id: 'hud', label: 'Overlay HUD', icon: Crosshair },
   { id: 'source', label: 'Android Source', icon: Code2 },
@@ -31,7 +32,7 @@ export function TopNav({ activeTab, onTabChange, engineActive, onToggleEngine }:
             JULIUS X
           </button>
 
-          {/* Zone 2: 4 clean single-line navigation links */}
+          {/* Zone 2: 5 clean single-line navigation links */}
           <nav aria-label="Primary" className="hidden sm:flex items-center gap-5 md:gap-7 text-sm font-medium">
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
@@ -70,7 +71,7 @@ export function TopNav({ activeTab, onTabChange, engineActive, onToggleEngine }:
               }`}
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{engineActive ? 'Engine Active' : 'Start Engine'}</span>
+              <span>{engineActive ? 'Engine On' : 'Turn On'}</span>
             </button>
           </div>
         </div>
@@ -79,7 +80,7 @@ export function TopNav({ activeTab, onTabChange, engineActive, onToggleEngine }:
       {/* Mobile Fixed Bottom Tab Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-4 border-t border-white/[0.08] bg-[#07070A]/95 backdrop-blur-xl sm:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-5 border-t border-white/[0.08] bg-[#07070A]/95 backdrop-blur-xl sm:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -93,7 +94,7 @@ export function TopNav({ activeTab, onTabChange, engineActive, onToggleEngine }:
                 isActive ? 'text-[#FF2E4C]' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Icon className="h-5 w-5" aria-hidden="true" />
+              <Icon className="h-4 w-4" aria-hidden="true" />
               <span className="text-[10px] font-medium whitespace-nowrap">{item.label}</span>
             </button>
           );

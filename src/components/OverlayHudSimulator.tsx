@@ -17,9 +17,19 @@ import {
 } from 'lucide-react';
 import {
   AimFocusMode,
+  BOT_ZONE_PROFILES,
+  BotTargetZone,
   DetectedGame,
+  FpsExpanderTier,
+  GpuScaleTier,
+  MacroConfig,
+  MacroLevel,
+  POCO_M7_PRESET,
+  TouchRateTier,
+  WeaponAimType,
   generateBestSensitivity,
 } from '../utils/sensitivityEngine';
+import { CoachDiagnosis, ShotOutcome, ShotSample } from '../utils/dragCoachEngine';
 import { FpsTelemetry } from '../hooks/useFpsMonitor';
 import { AnimatedNumber } from './AnimatedNumber';
 import { GamePerformanceMode, InGameSpaceDrawer } from './InGameSpaceDrawer';
@@ -33,6 +43,40 @@ interface OverlayHudSimulatorProps {
   densityDpi?: number;
   aimMode?: AimFocusMode;
   onChangeAimMode?: (mode: AimFocusMode) => void;
+  weaponType?: WeaponAimType;
+  onChangeWeaponType?: (weapon: WeaponAimType) => void;
+  macroConfig?: MacroConfig;
+  onChangeMacroLevel?: (level: MacroLevel) => void;
+  onChangeMacroConfig?: (next: MacroConfig) => void;
+  shotHistory?: ShotSample[];
+  coachDiagnosis?: CoachDiagnosis;
+  autoCoachEnabled?: boolean;
+  onToggleAutoCoach?: () => void;
+  onRecordShot?: (outcome: ShotOutcome, errorPx?: number, liftPx?: number, speedMs?: number) => void;
+  onApplyCoachFix?: () => void;
+  displayClarityEnabled?: boolean;
+  onToggleDisplayClarity?: () => void;
+  onApplyPocoM7Setup?: () => void;
+  onApplyLowEndZeroLagSetup?: () => void;
+  fpsExpanderTier: FpsExpanderTier;
+  onChangeFpsExpanderTier: (tier: FpsExpanderTier) => void;
+  touchRateTier: TouchRateTier;
+  onChangeTouchRateTier: (tier: TouchRateTier) => void;
+  gpuScaleTier: GpuScaleTier;
+  onChangeGpuScaleTier: (tier: GpuScaleTier) => void;
+  botTargetZone: BotTargetZone;
+  onChangeBotTargetZone: (zone: BotTargetZone) => void;
+  thermalGuard: boolean;
+  onToggleThermalGuard: () => void;
+  perfMode: GamePerformanceMode;
+  onChangePerfMode: (mode: GamePerformanceMode) => void;
+  brightnessPct: number;
+  onChangeBrightnessPct: (val: number) => void;
+  dndEnabled: boolean;
+  onToggleDnd: () => void;
+  drawerOpen: boolean;
+  onChangeDrawerOpen: (open: boolean) => void;
+  onResetAllSession?: () => void;
 }
 
 type CrosshairStyle = 'brackets' | 'cross' | 'dot' | 'circle';
@@ -63,10 +107,56 @@ export function OverlayHudSimulator({
   densityDpi = 440,
   aimMode = 'head-drag',
   onChangeAimMode,
+  weaponType = 'one-tap',
+  onChangeWeaponType,
+  macroConfig = POCO_M7_PRESET.macro,
+  onChangeMacroLevel,
+  onChangeMacroConfig,
+  shotHistory = [],
+  coachDiagnosis,
+  autoCoachEnabled = true,
+  onToggleAutoCoach,
+  onRecordShot,
+  onApplyCoachFix,
+  displayClarityEnabled = true,
+  onToggleDisplayClarity,
+  onApplyPocoM7Setup,
+  onApplyLowEndZeroLagSetup,
+  fpsExpanderTier,
+  onChangeFpsExpanderTier,
+  touchRateTier,
+  onChangeTouchRateTier,
+  gpuScaleTier,
+  onChangeGpuScaleTier,
+  botTargetZone,
+  onChangeBotTargetZone,
+  thermalGuard,
+  onToggleThermalGuard,
+  perfMode,
+  onChangePerfMode,
+  brightnessPct,
+  onChangeBrightnessPct,
+  dndEnabled,
+  onToggleDnd,
+  drawerOpen,
+  onChangeDrawerOpen,
+  onResetAllSession,
 }: OverlayHudSimulatorProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [hudPos, setHudPos] = useState<{ x: number; y: number }>({ x: 20, y: 20 });
   const draggingRef = useRef<{ offsetX: number; offsetY: number } | null>(null);
+  const edgeSwipeStartX = useRef<number | null>(null);
+  const dragSwipeRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    startTime: number;
+    points: { x: number; y: number }[];
+  } | null>(null);
+  const suppressNextClickRef = useRef<boolean>(false);
+  const [dragTrace, setDragTrace] = useState<{ x: number; y: number }[]>([]);
+  const [lastSwipeTelemetry, setLastSwipeTelemetry] = useState<string | null>(null);
+  const botVelRef = useRef<{ vxPct: number; vyPct: number }>({ vxPct: 0, vyPct: 0 });
 
   const [horizonEnabled, setHorizonEnabled] = useState(true);
   const [headDragGuideEnabled, setHeadDragGuideEnabled] = useState(true);
@@ -77,10 +167,9 @@ export function OverlayHudSimulator({
   const [reticleScale, setReticleScale] = useState<number>(1);
   const [boostFlash, setBoostFlash] = useState<boolean>(false);
 
-  // Persistent Headshot Calibration controls
   const [precisionLockStrength, setPrecisionLockStrength] = useState<number>(() => {
     const saved = localStorage.getItem(HUD_STORAGE_KEYS.PRECISION_LOCK);
-    return saved ? Number(saved) : 78;
+    return saved ? Number(saved) : 86;
   });
   const [persistentAdaptiveCircle, setPersistentAdaptiveCircle] = useState<boolean>(() => {
     const saved = localStorage.getItem(HUD_STORAGE_KEYS.PERSISTENT_CIRCLE);
@@ -95,32 +184,61 @@ export function OverlayHudSimulator({
     localStorage.setItem(HUD_STORAGE_KEYS.PERSISTENT_CIRCLE, String(persistentAdaptiveCircle));
   }, [persistentAdaptiveCircle]);
 
-  // RedMagic-style In-Game Space Drawer & Smart Trigger state
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-  const [perfMode, setPerfMode] = useState<GamePerformanceMode>('rise');
-  const [brightnessPct, setBrightnessPct] = useState<number>(100);
-  const [dndEnabled, setDndEnabled] = useState<boolean>(true);
+  // Sync Horizon elevation cleanly when botTargetZone changes
+  useEffect(() => {
+    setHorizonOffsetY(BOT_ZONE_PROFILES[botTargetZone].horizonOffsetY);
+  }, [botTargetZone]);
+
+  // In-Game Smart Assist & Bot Practice State
   const [smartTriggerEnabled, setSmartTriggerEnabled] = useState<boolean>(true);
   const [shoulderTriggersEnabled, setShoulderTriggersEnabled] = useState<boolean>(true);
   const [headDragGain, setHeadDragGain] = useState<number>(1.2);
   const [scopeZoomActive, setScopeZoomActive] = useState<boolean>(false);
+  const [macroSweepActive, setMacroSweepActive] = useState<boolean>(false);
+  const [movingBotEnabled, setMovingBotEnabled] = useState<boolean>(false);
 
-  // Interactive Head vs Chest Hitbox Target Practice
   const [targetPos, setTargetPos] = useState<{ xPct: number; yPct: number }>({
     xPct: 50,
     yPct: 50,
   });
   const [headHits, setHeadHits] = useState<number>(0);
+  const [neckHits, setNeckHits] = useState<number>(0);
   const [chestHits, setChestHits] = useState<number>(0);
   const [misses, setMisses] = useState<number>(0);
-  const [lastZoneLabel, setLastZoneLabel] = useState<'Headshot' | 'Chest' | 'Miss' | null>(null);
+  const [lastZoneLabel, setLastZoneLabel] = useState<'Head' | 'Neck' | 'Chest' | 'Miss' | null>(null);
 
-  // Real-time Aim Sensitivity Debugger telemetry
+  // Smooth bot strafe with analytical velocity for predictive lead AI
+  useEffect(() => {
+    if (!movingBotEnabled) {
+      botVelRef.current = { vxPct: 0, vyPct: 0 };
+      return;
+    }
+    let rafId = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = (now - start) / 1000;
+      const nextX = 50 + Math.sin(t * 1.45) * 19;
+      const nextY = 49 + Math.cos(t * 0.9) * 4;
+      botVelRef.current = {
+        vxPct: Math.cos(t * 1.45) * 19 * 1.45,
+        vyPct: -Math.sin(t * 0.9) * 4 * 0.9,
+      };
+      setTargetPos({ xPct: nextX, yPct: nextY });
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [movingBotEnabled]);
+
+  // Real-time Aim Sensitivity Debugger & Magnetic Range Assist telemetry
   const [pointerMetrics, setPointerMetrics] = useState<{
     inside: boolean;
     x: number;
     y: number;
-    distToHeadPx: number;
+    assistedX: number;
+    assistedY: number;
+    magnetActive: boolean;
+    distToTargetPx: number;
     verticalDeltaPx: number;
     velocityPx: number;
     lockStrength: number;
@@ -129,7 +247,10 @@ export function OverlayHudSimulator({
     inside: false,
     x: 0,
     y: 0,
-    distToHeadPx: 0,
+    assistedX: 0,
+    assistedY: 0,
+    magnetActive: false,
+    distToTargetPx: 0,
     verticalDeltaPx: 0,
     velocityPx: 0,
     lockStrength: 0,
@@ -139,20 +260,19 @@ export function OverlayHudSimulator({
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   const sensProfile = useMemo(
-    () => generateBestSensitivity(densityDpi, aimMode),
-    [densityDpi, aimMode],
+    () => generateBestSensitivity(densityDpi, aimMode, weaponType, touchRateTier),
+    [densityDpi, aimMode, weaponType, touchRateTier],
   );
 
   const effectiveGeneral = Math.min(200, Math.round(sensProfile.general * headDragGain));
   const effectiveRedDot = Math.min(200, Math.round(sensProfile.redDot * headDragGain));
 
-  // Crosshair color automatically shifts with Aim Mode when adaptive circular overlay is active
   const activeCrosshairColor = persistentAdaptiveCircle
     ? AIM_MODE_COLORS[aimMode]
     : manualColor;
 
-  // Higher Precision Lock Strength tightens the inner headshot precision ring
   const innerPrecisionRadius = Math.max(7, Math.round(16 - (precisionLockStrength / 100) * 8));
+  const zoneProfile = BOT_ZONE_PROFILES[botTargetZone];
 
   const handleHudPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const targetEl = e.target as HTMLElement;
@@ -178,32 +298,98 @@ export function OverlayHudSimulator({
     draggingRef.current = null;
   };
 
-  const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!viewportRef.current) return;
+    const targetEl = e.target as HTMLElement;
+    if (targetEl.closest('button') || targetEl.closest('input') || targetEl.closest('label')) {
+      return;
+    }
     const rect = viewportRef.current.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
-    // Head hitbox center sits ~24px above the combined silhouette center
-    const headCenterX = (targetPos.xPct / 100) * rect.width;
-    const headCenterY = (targetPos.yPct / 100) * rect.height - 24;
+    if (px >= rect.width - 56) {
+      edgeSwipeStartX.current = e.clientX;
+      dragSwipeRef.current = null;
+    } else {
+      edgeSwipeStartX.current = null;
+      dragSwipeRef.current = {
+        active: true,
+        startX: px,
+        startY: py,
+        startTime: performance.now(),
+        points: [{ x: px, y: py }],
+      };
+      setDragTrace([{ x: px, y: py }]);
+    }
+  };
 
-    const dx = px - headCenterX;
-    const dy = py - headCenterY;
-    const distToHeadPx = Math.round(Math.hypot(dx, dy));
+  const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!viewportRef.current) return;
+
+    // Swipe left from right edge opens Floating Game Space Deck
+    if (edgeSwipeStartX.current !== null && edgeSwipeStartX.current - e.clientX > 28) {
+      edgeSwipeStartX.current = null;
+      onChangeDrawerOpen(true);
+    }
+
+    const rect = viewportRef.current.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    // Record active drag-to-fire stroke if user is dragging inside the range
+    if (dragSwipeRef.current?.active) {
+      const pts = dragSwipeRef.current.points;
+      const lastPt = pts[pts.length - 1];
+      if (!lastPt || Math.hypot(px - lastPt.x, py - lastPt.y) >= 4) {
+        pts.push({ x: px, y: py });
+        if (pts.length > 48) pts.shift();
+        setDragTrace([...pts]);
+      }
+    }
+
+    // Predictive lead compensation for moving strafing bot
+    const leadSec = touchRateTier === '360hz' ? 0.045 : touchRateTier === '240hz' ? 0.06 : 0.08;
+    const predictedXPct = movingBotEnabled
+      ? targetPos.xPct + botVelRef.current.vxPct * leadSec
+      : targetPos.xPct;
+    const predictedYPct = movingBotEnabled
+      ? targetPos.yPct + botVelRef.current.vyPct * leadSec
+      : targetPos.yPct;
+
+    // Target zone center relative to Bot Dummy center
+    const zoneCenterX = (predictedXPct / 100) * rect.width;
+    const zoneCenterY = (predictedYPct / 100) * rect.height + zoneProfile.yOffsetFromCenterPx;
+
+    const dx = px - zoneCenterX;
+    const dy = py - zoneCenterY;
+    const distToTargetPx = Math.round(Math.hypot(dx, dy));
+
+    // In-Range Magnetic Aim Assist pulls assisted reticle smoothly toward selected Bot Target Zone
+    const assistRadiusPx = 125 + (precisionLockStrength / 100) * 40;
+    const magnetActive = smartTriggerEnabled && distToTargetPx <= assistRadiusPx;
+    let assistedX = px;
+    let assistedY = py;
+    if (magnetActive) {
+      const proximityRatio = 1 - distToTargetPx / assistRadiusPx;
+      const pull = Math.min(0.92, 0.4 + proximityRatio * (precisionLockStrength / 145));
+      assistedX = Math.round(px + (zoneCenterX - px) * pull);
+      assistedY = Math.round(py + (zoneCenterY - py) * pull);
+    }
 
     const prev = lastPointerRef.current;
-    const velocityPx = prev ? Math.round(Math.hypot(px - prev.x, py - prev.y)) : 0;
+    const rawVel = prev ? Math.hypot(px - prev.x, py - prev.y) : 0;
+    const velocityPx = Math.round(rawVel * sensProfile.touchMultiplier);
     lastPointerRef.current = { x: px, y: py };
 
     const modeStabilityFactor =
       aimMode === 'head-drag' ? 1.0 : aimMode === 'smooth' ? 0.96 : 0.88;
     const scopeBonus = scopeZoomActive ? 1.06 : 1.0;
     const circlePrecisionBonus = persistentAdaptiveCircle ? 6 : 0;
-    const calibrationBoost = (precisionLockStrength / 100) * 6;
+    const calibrationBoost = (precisionLockStrength / 100) * 8;
 
-    const rawProximity = Math.max(0, 100 - (distToHeadPx / 170) * 100);
-    const jitterPenalty = Math.min(35, Math.max(0, velocityPx - 14) * 1.15);
+    const rawProximity = Math.max(0, 100 - (distToTargetPx / 170) * 100);
+    const jitterPenalty = Math.min(30, Math.max(0, velocityPx - 14) * 1.05);
     const stabilityPct = Math.round(
       Math.max(15, Math.min(100, (100 - jitterPenalty) * modeStabilityFactor * scopeBonus)),
     );
@@ -213,7 +399,7 @@ export function OverlayHudSimulator({
         0,
         Math.min(
           100,
-          rawProximity * 0.74 +
+          rawProximity * 0.72 +
             (stabilityPct / 100) * 14 +
             circlePrecisionBonus +
             calibrationBoost,
@@ -225,7 +411,10 @@ export function OverlayHudSimulator({
       inside: true,
       x: Math.round(px),
       y: Math.round(py),
-      distToHeadPx,
+      assistedX,
+      assistedY,
+      magnetActive,
+      distToTargetPx,
       verticalDeltaPx: Math.round(dy),
       velocityPx,
       lockStrength: rawProximity > 0 ? lockStrength : 0,
@@ -234,11 +423,65 @@ export function OverlayHudSimulator({
     setLockHistory((prevHist) => [...prevHist.slice(1), rawProximity > 0 ? lockStrength : 0]);
   };
 
+  const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const swipe = dragSwipeRef.current;
+    dragSwipeRef.current = null;
+    if (!swipe || !swipe.active || !viewportRef.current) return;
+
+    const rect = viewportRef.current.getBoundingClientRect();
+    const endX = e.clientX - rect.left;
+    const endY = e.clientY - rect.top;
+    const upwardLiftPx = Math.round(swipe.startY - endY);
+    const durationMs = Math.max(25, Math.round(performance.now() - swipe.startTime));
+
+    // Only treat as Drag-to-Fire gesture if user lifted >= 18px upward
+    if (upwardLiftPx >= 18) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 60);
+
+      const zoneCenterX = (targetPos.xPct / 100) * rect.width;
+      const zoneCenterY = (targetPos.yPct / 100) * rect.height + zoneProfile.yOffsetFromCenterPx;
+      const horizDist = Math.abs(endX - zoneCenterX);
+      // With Magnetic Assist ON, horizontal slack is wider inside range
+      const maxHoriz = smartTriggerEnabled ? 130 : 48;
+      const vertErrPx = Math.round(zoneCenterY - endY); // positive = too high (over-drag), negative = too low (body)
+
+      if (horizDist <= maxHoriz && Math.abs(vertErrPx) <= (smartTriggerEnabled ? 46 : 24)) {
+        setLastSwipeTelemetry(
+          `${upwardLiftPx}px @ ${durationMs}ms -> ${zoneProfile.label.toUpperCase()} HIT`,
+        );
+        registerZoneHit(botTargetZone, 0, upwardLiftPx, durationMs);
+      } else if (horizDist <= maxHoriz && vertErrPx < 0) {
+        setLastSwipeTelemetry(`${upwardLiftPx}px @ ${durationMs}ms -> BODY (${vertErrPx}px short)`);
+        registerZoneHit('chest', vertErrPx, upwardLiftPx, durationMs);
+      } else if (horizDist <= maxHoriz && vertErrPx > 0) {
+        setLastSwipeTelemetry(`${upwardLiftPx}px @ ${durationMs}ms -> OVER (+${vertErrPx}px high)`);
+        setMisses((m) => m + 1);
+        setLastZoneLabel('Miss');
+        onRecordShot?.('over', vertErrPx, upwardLiftPx, durationMs);
+      } else {
+        setLastSwipeTelemetry(`${upwardLiftPx}px @ ${durationMs}ms -> OFF-AXIS`);
+        setMisses((m) => m + 1);
+        setLastZoneLabel('Miss');
+        onRecordShot?.('over', 28, upwardLiftPx, durationMs);
+      }
+      window.setTimeout(() => setDragTrace([]), 550);
+    } else {
+      setDragTrace([]);
+    }
+  };
+
   const handleViewportPointerLeave = () => {
+    edgeSwipeStartX.current = null;
+    dragSwipeRef.current = null;
+    setDragTrace([]);
     lastPointerRef.current = null;
     setPointerMetrics((prev) => ({
       ...prev,
       inside: false,
+      magnetActive: false,
       velocityPx: 0,
       lockStrength: 0,
     }));
@@ -251,40 +494,54 @@ export function OverlayHudSimulator({
   };
 
   const relocateTarget = () => {
+    if (movingBotEnabled) return;
     const nextX = 24 + Math.round(Math.random() * 52);
     const nextY = 42 + Math.round(Math.random() * 14);
     setTargetPos({ xPct: nextX, yPct: nextY });
   };
 
-  const handleHeadHit = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    setHeadHits((h) => h + 1);
-    setLastZoneLabel('Headshot');
+  const registerZoneHit = (
+    zone: BotTargetZone,
+    errorPx: number = 0,
+    liftPx?: number,
+    speedMs?: number,
+  ) => {
+    if (zone === 'head') {
+      setHeadHits((h) => h + 1);
+      setLastZoneLabel('Head');
+      onRecordShot?.('head', errorPx, liftPx, speedMs);
+    } else if (zone === 'neck') {
+      setNeckHits((n) => n + 1);
+      setLastZoneLabel('Neck');
+      onRecordShot?.('head', errorPx, liftPx, speedMs);
+    } else {
+      setChestHits((c) => c + 1);
+      setLastZoneLabel('Chest');
+      onRecordShot?.('body', errorPx === 0 ? -34 : errorPx, liftPx, speedMs);
+    }
     relocateTarget();
   };
 
-  const handleChestHit = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    setChestHits((c) => c + 1);
-    setLastZoneLabel('Chest');
-    relocateTarget();
-  };
-
-  const handleMissClick = () => {
+  const handleViewportFireClick = () => {
+    if (suppressNextClickRef.current) return;
+    // If magnetic Range Aim Assist is armed near the bot, shooting anywhere nearby assists into the selected Bot Target Zone!
+    if (pointerMetrics.magnetActive && smartTriggerEnabled) {
+      setMacroSweepActive(true);
+      window.setTimeout(() => setMacroSweepActive(false), Math.max(220, macroConfig.speedMs + 140));
+      registerZoneHit(botTargetZone, 0, macroConfig.liftPx, macroConfig.speedMs);
+      return;
+    }
     setMisses((m) => m + 1);
     setLastZoneLabel('Miss');
+    onRecordShot?.('over', 32, macroConfig.liftPx, macroConfig.speedMs);
   };
 
   const handleShoulderFire = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (pointerMetrics.lockStrength >= precisionLockStrength) {
-      setHeadHits((h) => h + 1);
-      setLastZoneLabel('Headshot');
-      relocateTarget();
+    if (pointerMetrics.magnetActive || pointerMetrics.lockStrength >= precisionLockStrength) {
+      registerZoneHit(botTargetZone);
     } else if (pointerMetrics.lockStrength >= 45) {
-      setChestHits((c) => c + 1);
-      setLastZoneLabel('Chest');
-      relocateTarget();
+      registerZoneHit('chest');
     } else {
       setMisses((m) => m + 1);
       setLastZoneLabel('Miss');
@@ -292,30 +549,46 @@ export function OverlayHudSimulator({
   };
 
   const handleApplyFreeFirePreset = () => {
+    onApplyPocoM7Setup?.();
     onChangeAimMode?.('head-drag');
-    setPrecisionLockStrength(82);
+    onChangeWeaponType?.('one-tap');
+    onChangeMacroLevel?.('max');
+    onChangeBotTargetZone('head');
+    setPrecisionLockStrength(POCO_M7_PRESET.precisionLockStrength);
     setPersistentAdaptiveCircle(true);
-    setHorizonOffsetY(-18);
+    setHorizonOffsetY(POCO_M7_PRESET.horizonOffsetY);
     setHeadDragGain(1.25);
     setHorizonEnabled(true);
     setHeadDragGuideEnabled(true);
+    onChangePerfMode('diablo');
     const ffGame =
       games.find((g) => g.packageName.includes('freefire')) ?? activeGame;
     onSelectGame(ffGame);
   };
 
-  const totalHits = headHits + chestHits;
+  const handleMacroFireClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (macroConfig.level === 'off') return;
+    setMacroSweepActive(true);
+    window.setTimeout(() => setMacroSweepActive(false), Math.max(240, macroConfig.speedMs + 150));
+    registerZoneHit(botTargetZone);
+  };
+
+  const totalHits = headHits + neckHits + chestHits;
   const totalShots = totalHits + misses;
-  const headshotRate = totalHits > 0 ? Math.round((headHits * 100) / totalHits) : 0;
+  const targetHitRate =
+    totalHits > 0 ? Math.round(((headHits + neckHits) * 100) / totalHits) : 0;
   const smartTriggerArmed =
-    smartTriggerEnabled && pointerMetrics.lockStrength >= precisionLockStrength;
+    smartTriggerEnabled && (pointerMetrics.magnetActive || pointerMetrics.lockStrength >= precisionLockStrength);
 
   const lockState =
     pointerMetrics.lockStrength >= precisionLockStrength
-      ? { label: 'Head Locked', color: activeCrosshairColor }
-      : pointerMetrics.lockStrength >= 45
-        ? { label: 'Tracking Head', color: '#F59E0B' }
-        : { label: pointerMetrics.inside ? 'Acquiring' : 'Idle', color: '#A1A1AA' };
+      ? { label: `${zoneProfile.label} Locked`, color: activeCrosshairColor }
+      : pointerMetrics.magnetActive
+        ? { label: `Assisting -> ${zoneProfile.label}`, color: '#10B981' }
+        : pointerMetrics.lockStrength >= 45
+          ? { label: `Tracking ${zoneProfile.label}`, color: '#F59E0B' }
+          : { label: pointerMetrics.inside ? 'Acquiring' : 'Idle', color: '#A1A1AA' };
 
   const lockSparklinePoints = useMemo(() => {
     const width = 260;
@@ -335,10 +608,10 @@ export function OverlayHudSimulator({
       <section className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#111217]/90 p-5 backdrop-blur-xl sm:flex-row sm:items-center">
         <div>
           <h1 className="font-display text-xl font-bold tracking-tight text-zinc-100">
-            Cyber-Engine HUD &amp; Headshot Calibration
+            Cyber-Engine HUD &amp; Bot Practice Range
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Calibrated for Free Fire India, Free Fire MAX &amp; competitive shooters with persistent aim-mode circular crosshair and Game Space Deck.
+            Select Bot Target Zone ({zoneProfile.label}), aim near the bot for Range Magnetic Snap, or swipe left from the right FPS edge to open Floating Settings.
           </p>
         </div>
 
@@ -374,8 +647,22 @@ export function OverlayHudSimulator({
 
           <button
             type="button"
+            onClick={() => onChangeDrawerOpen(!drawerOpen)}
+            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+              drawerOpen
+                ? 'bg-[#FF2E4C] text-white'
+                : 'border border-sky-500/45 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{drawerOpen ? 'Hide Floating Deck' : 'Floating Settings'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setHeadHits(0);
+              setNeckHits(0);
               setChestHits(0);
               setMisses(0);
               setLastZoneLabel(null);
@@ -394,24 +681,124 @@ export function OverlayHudSimulator({
         <div className="lg:col-span-8 space-y-6">
           <div
             ref={viewportRef}
-            onClick={handleMissClick}
+            onClick={handleViewportFireClick}
+            onPointerDown={handleViewportPointerDown}
             onPointerMove={handleViewportPointerMove}
+            onPointerUp={handleViewportPointerUp}
             onPointerLeave={handleViewportPointerLeave}
-            className="relative h-[470px] w-full select-none overflow-hidden rounded-xl border border-white/15 bg-[#07070A] shadow-2xl sm:h-[530px]"
+            className="relative h-[470px] w-full touch-none select-none overflow-hidden rounded-xl border border-white/15 bg-[#07070A] shadow-2xl sm:h-[530px]"
           >
             <img
               src="/src/assets/images/tactical_range_backdrop_1795858286443.jpg"
               alt="Tactical firing range viewport"
               referrerPolicy="no-referrer"
               style={{
-                filter: `brightness(${brightnessPct}%) saturate(0.85)`,
+                filter: displayClarityEnabled
+                  ? `brightness(${Math.max(108, brightnessPct)}%) contrast(1.18) saturate(1.12)`
+                  : `brightness(${brightnessPct}%) saturate(0.85)`,
                 transform: scopeZoomActive ? 'scale(1.12)' : 'scale(1)',
               }}
               className="h-full w-full object-cover transition-transform duration-200"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07070A]/85 via-transparent to-[#07070A]/55" />
 
-            {/* Shoulder L / R Cyber Touch Triggers */}
+            {/* Live User Swipe-to-Fire Trajectory Trace */}
+            {dragTrace.length >= 2 && (
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+              >
+                <polyline
+                  fill="none"
+                  stroke="#38BDF8"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={dragTrace.map((pt) => `${pt.x},${pt.y}`).join(' ')}
+                />
+                <circle
+                  cx={dragTrace[dragTrace.length - 1].x}
+                  cy={dragTrace[dragTrace.length - 1].y}
+                  r="6"
+                  fill="#FF2E4C"
+                />
+              </svg>
+            )}
+
+            {/* Top Range Controls Strip (Bot Target Zone & Strafe) */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-3 top-3 z-20 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-[#111217]/90 p-1.5 backdrop-blur-xl"
+            >
+              <span className="px-1.5 font-mono text-[10px] font-semibold text-zinc-400">
+                BOT TARGET:
+              </span>
+              {(['head', 'neck', 'chest'] as BotTargetZone[]).map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  onClick={() => onChangeBotTargetZone(z)}
+                  className={`rounded-md px-2 py-1 font-mono text-[10px] font-bold uppercase transition-colors ${
+                    botTargetZone === z
+                      ? 'bg-[#FF2E4C] text-white'
+                      : 'bg-[#0A0B0F] text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {z}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setMovingBotEnabled((v) => !v)}
+                className={`rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                  movingBotEnabled
+                    ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                    : 'border-white/10 bg-[#0A0B0F] text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                {movingBotEnabled ? 'Bot Moving' : 'Static Bot'}
+              </button>
+            </div>
+
+            {lastSwipeTelemetry && (
+              <div className="pointer-events-none absolute right-3 top-14 z-20 rounded-lg border border-sky-500/35 bg-[#0A0B0F]/90 px-2.5 py-1 font-mono text-[10px] font-semibold text-sky-300 backdrop-blur-md">
+                Swipe: {lastSwipeTelemetry}
+              </div>
+            )}
+
+            {/* Magnetic Assisted Reticle Follower inside Practice Range */}
+            {pointerMetrics.inside && smartTriggerEnabled && (
+              <div
+                aria-hidden="true"
+                style={{
+                  left: `${pointerMetrics.assistedX}px`,
+                  top: `${pointerMetrics.assistedY}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className="pointer-events-none absolute z-20 transition-all duration-75"
+              >
+                <div
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border-2 ${
+                    pointerMetrics.magnetActive
+                      ? 'border-emerald-400 bg-emerald-400/20 shadow-[0_0_16px_rgba(16,185,129,0.7)]'
+                      : 'border-white/40 bg-transparent'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      pointerMetrics.magnetActive ? 'bg-emerald-300' : 'bg-white/75'
+                    }`}
+                  />
+                </div>
+                {pointerMetrics.magnetActive && (
+                  <div className="mt-0.5 text-center font-mono text-[9px] font-bold uppercase text-emerald-300">
+                    LOCK {zoneProfile.label}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Shoulder L / R Cyber Touch Triggers + Floating Macro Drag Fire Button */}
             {shoulderTriggersEnabled && (
               <>
                 <button
@@ -429,46 +816,110 @@ export function OverlayHudSimulator({
                   <span>L · ADS ZOOM</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleShoulderFire}
-                  className={`absolute right-4 bottom-16 z-20 flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 font-mono text-xs font-semibold backdrop-blur-md transition-all duration-150 ${
-                    smartTriggerArmed
-                      ? 'border-[#FF2E4C] bg-[#FF2E4C] text-white shadow-lg'
-                      : 'border-white/20 bg-[#111217]/80 text-zinc-200 hover:border-[#FF2E4C]/60'
-                  }`}
-                >
-                  <span>{smartTriggerArmed ? 'R · HEAD LOCKED' : 'R · FIRE TRIGGER'}</span>
-                </button>
+                <div className="absolute right-4 bottom-16 z-20 flex items-center gap-2">
+                  {macroConfig.level !== 'off' && (
+                    <button
+                      type="button"
+                      onClick={handleMacroFireClick}
+                      className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 font-mono text-[10px] font-bold shadow-lg transition-transform active:scale-90 ${
+                        macroSweepActive
+                          ? 'border-white bg-emerald-500 text-[#07070A] scale-105'
+                          : 'border-[#FF2E4C] bg-[#FF2E4C]/90 text-white hover:bg-[#FF2E4C]'
+                      }`}
+                    >
+                      <span>MACRO</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleShoulderFire}
+                    className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-4 py-2 font-mono text-xs font-semibold backdrop-blur-md transition-all duration-150 ${
+                      smartTriggerArmed
+                        ? 'border-[#FF2E4C] bg-[#FF2E4C] text-white shadow-lg'
+                        : 'border-white/20 bg-[#111217]/80 text-zinc-200 hover:border-[#FF2E4C]/60'
+                    }`}
+                  >
+                    <span>
+                      {smartTriggerArmed ? `R · ${zoneProfile.label.toUpperCase()} LOCKED` : 'R · FIRE TRIGGER'}
+                    </span>
+                  </button>
+                </div>
               </>
             )}
 
-            {/* Interactive Silhouette Target (Head Hitbox + Chest Hitbox) */}
+            {/* Animated J-Drag Macro Trajectory Indicator when MACRO fires */}
+            {macroSweepActive && (
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 120 140"
+                className="pointer-events-none absolute right-20 bottom-20 z-20 h-32 w-24"
+              >
+                <path
+                  d={macroConfig.jHook ? 'M 60 130 Q 44 80 60 12' : 'M 60 130 L 60 12'}
+                  fill="none"
+                  stroke="#10B981"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeDasharray="6 4"
+                />
+                <circle cx="60" cy="12" r="5" fill="#FF2E4C" />
+              </svg>
+            )}
+
+            {/* Interactive Tactical Bot Dummy (Head / Neck / Chest Selectable Zones) */}
             <div
               style={{
                 left: `${targetPos.xPct}%`,
                 top: `${targetPos.yPct}%`,
                 transform: 'translate(-50%, -50%)',
               }}
-              className="absolute z-10 flex flex-col items-center gap-1"
+              className="absolute z-10 flex flex-col items-center gap-0.5"
             >
               <button
                 type="button"
-                onClick={handleHeadHit}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  registerZoneHit('head');
+                }}
                 aria-label="Head target hitbox"
-                className={`flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform duration-100 active:scale-90 ${
-                  smartTriggerArmed
-                    ? 'border-[#FF2E4C] bg-[#FF2E4C]/45 shadow-lg'
-                    : 'border-[#FF2E4C] bg-[#FF2E4C]/25 hover:bg-[#FF2E4C]/40'
+                className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition-transform duration-100 active:scale-90 ${
+                  botTargetZone === 'head'
+                    ? 'border-[#FF2E4C] bg-[#FF2E4C]/45 shadow-[0_0_16px_rgba(255,46,76,0.75)]'
+                    : 'border-zinc-400/70 bg-zinc-900/60 hover:border-[#FF2E4C]'
                 }`}
               >
-                <span className="h-2 w-2 rounded-full bg-[#FF2E4C]" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#FF2E4C]" />
               </button>
+
               <button
                 type="button"
-                onClick={handleChestHit}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  registerZoneHit('neck');
+                }}
+                aria-label="Neck target hitbox"
+                className={`flex h-4 w-7 items-center justify-center rounded border text-[8px] font-mono transition-transform duration-100 active:scale-95 ${
+                  botTargetZone === 'neck'
+                    ? 'border-amber-400 bg-amber-400/35 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.7)]'
+                    : 'border-zinc-500/60 bg-zinc-900/80 text-zinc-400 hover:border-amber-300'
+                }`}
+              >
+                NECK
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  registerZoneHit('chest');
+                }}
                 aria-label="Chest target hitbox"
-                className="flex h-12 w-10 items-center justify-center rounded-lg border border-zinc-400/70 bg-zinc-900/80 text-[10px] font-mono text-zinc-300 transition-transform duration-100 hover:border-zinc-200 active:scale-95"
+                className={`flex h-12 w-11 items-center justify-center rounded-lg border text-[10px] font-mono transition-transform duration-100 active:scale-95 ${
+                  botTargetZone === 'chest'
+                    ? 'border-sky-400 bg-sky-400/30 text-sky-100 shadow-[0_0_14px_rgba(56,189,248,0.6)]'
+                    : 'border-zinc-400/70 bg-zinc-900/80 text-zinc-300 hover:border-zinc-200'
+                }`}
               >
                 Chest
               </button>
@@ -521,7 +972,6 @@ export function OverlayHudSimulator({
                     </g>
                   )}
 
-                  {/* Persistent Customized Circular Crosshair (color shifts with Aim Mode) */}
                   {(persistentAdaptiveCircle || crosshairStyle === 'circle') && (
                     <g transform={`translate(240, 90) scale(${reticleScale})`}>
                       <circle
@@ -588,7 +1038,7 @@ export function OverlayHudSimulator({
               onPointerUp={handleHudPointerUp}
               onClick={(e) => e.stopPropagation()}
               style={{ left: `${hudPos.x}px`, top: `${hudPos.y}px` }}
-              className="absolute z-20 w-56 cursor-grab rounded-xl border border-white/15 bg-[#111217]/90 p-3.5 shadow-2xl backdrop-blur-xl active:cursor-grabbing"
+              className="absolute z-20 w-60 cursor-grab rounded-xl border border-white/15 bg-[#111217]/90 p-3.5 shadow-2xl backdrop-blur-xl active:cursor-grabbing"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold text-zinc-100 tabular-nums">
@@ -601,7 +1051,7 @@ export function OverlayHudSimulator({
               </div>
 
               <div className="mt-1 font-mono text-[11px] text-zinc-300 tabular-nums">
-                1% Low: {telemetry.onePercentLowFps} · {perfMode.toUpperCase()}
+                1% Low: {telemetry.onePercentLowFps} · {telemetry.touchPollingHz}Hz
               </div>
               <div className="mt-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
                 RAM: {telemetry.freeRamPct}% · {telemetry.tempCelsius}°C{dndEnabled ? ' · DND' : ''}
@@ -618,11 +1068,11 @@ export function OverlayHudSimulator({
               </label>
 
               <label className="flex min-h-[30px] cursor-pointer items-center justify-between gap-2 text-xs text-zinc-200">
-                <span>Adaptive Circle</span>
+                <span>Bot Range Assist</span>
                 <input
                   type="checkbox"
-                  checked={persistentAdaptiveCircle}
-                  onChange={(e) => setPersistentAdaptiveCircle(e.target.checked)}
+                  checked={smartTriggerEnabled}
+                  onChange={(e) => setSmartTriggerEnabled(e.target.checked)}
                   className="h-4 w-4 accent-[#FF2E4C]"
                 />
               </label>
@@ -642,7 +1092,7 @@ export function OverlayHudSimulator({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen(true)}
+                  onClick={() => onChangeDrawerOpen(true)}
                   className="flex min-h-[34px] items-center justify-center rounded-lg border border-white/15 bg-[#0A0B0F] text-[11px] font-semibold text-zinc-100 transition-colors hover:border-white/30"
                 >
                   Game Deck
@@ -650,31 +1100,55 @@ export function OverlayHudSimulator({
               </div>
             </div>
 
-            {/* RedMagic-style Side Edge Handle */}
+            {/* RedMagic-style Side Edge Handle (Supports Swipe-Left + Tap with Live FPS) */}
             {!drawerOpen && (
               <button
                 type="button"
+                onPointerDown={(e) => {
+                  edgeSwipeStartX.current = e.clientX;
+                }}
+                onPointerMove={(e) => {
+                  if (edgeSwipeStartX.current !== null && edgeSwipeStartX.current - e.clientX > 20) {
+                    edgeSwipeStartX.current = null;
+                    onChangeDrawerOpen(true);
+                  }
+                }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setDrawerOpen(true);
+                  onChangeDrawerOpen(true);
                 }}
-                aria-label="Open In-Game Space Drawer"
-                className="absolute right-0 top-1/2 z-20 flex -translate-y-1/2 items-center gap-1 rounded-l-xl border border-r-0 border-white/20 bg-[#111217]/90 py-4 pl-2 pr-1.5 text-xs font-semibold text-zinc-100 shadow-lg backdrop-blur-xl transition-colors hover:border-[#FF2E4C]/60 hover:text-[#FF2E4C]"
+                aria-label="Swipe left or tap to open In-Game Space Drawer"
+                className="absolute right-0 top-1/2 z-20 flex -translate-y-1/2 items-center gap-1 rounded-l-xl border border-r-0 border-white/20 bg-[#111217]/95 py-3.5 pl-2.5 pr-1.5 font-mono text-[10px] font-bold text-zinc-100 shadow-lg backdrop-blur-xl transition-colors hover:border-[#FF2E4C]/60 hover:text-[#FF2E4C]"
               >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                <ChevronLeft className="h-3.5 w-3.5 text-[#FF2E4C]" aria-hidden="true" />
+                <div className="flex flex-col items-end leading-tight tabular-nums">
+                  <span>{telemetry.fps} FPS</span>
+                  <span className="text-[9px] text-zinc-400">SWIPE</span>
+                </div>
               </button>
             )}
 
             {/* Slide-Out In-Game Space Drawer */}
             <InGameSpaceDrawer
               open={drawerOpen}
-              onClose={() => setDrawerOpen(false)}
+              onClose={() => onChangeDrawerOpen(false)}
+              positioning="absolute"
               perfMode={perfMode}
-              onChangePerfMode={setPerfMode}
+              onChangePerfMode={onChangePerfMode}
+              fpsExpanderTier={fpsExpanderTier}
+              onChangeFpsExpanderTier={onChangeFpsExpanderTier}
+              touchRateTier={touchRateTier}
+              onChangeTouchRateTier={onChangeTouchRateTier}
+              gpuScaleTier={gpuScaleTier}
+              onChangeGpuScaleTier={onChangeGpuScaleTier}
+              botTargetZone={botTargetZone}
+              onChangeBotTargetZone={onChangeBotTargetZone}
+              thermalGuard={thermalGuard}
+              onToggleThermalGuard={onToggleThermalGuard}
               brightnessPct={brightnessPct}
-              onChangeBrightnessPct={setBrightnessPct}
+              onChangeBrightnessPct={onChangeBrightnessPct}
               dndEnabled={dndEnabled}
-              onToggleDnd={() => setDndEnabled((v) => !v)}
+              onToggleDnd={onToggleDnd}
               smartTriggerEnabled={smartTriggerEnabled}
               onToggleSmartTrigger={() => setSmartTriggerEnabled((v) => !v)}
               shoulderTriggersEnabled={shoulderTriggersEnabled}
@@ -685,19 +1159,25 @@ export function OverlayHudSimulator({
               onToggleCircularOverlay={() => setPersistentAdaptiveCircle((v) => !v)}
               horizonEnabled={horizonEnabled}
               onToggleHorizon={() => setHorizonEnabled((v) => !v)}
+              macroLevel={macroConfig.level}
+              onChangeMacroLevel={onChangeMacroLevel}
+              weaponType={weaponType}
+              onChangeWeaponType={onChangeWeaponType}
+              onResetSession={onResetAllSession}
               onInstantBoost={handleInstantBoost}
               fps={telemetry.fps}
+              touchPollingHz={telemetry.touchPollingHz}
               lockStrength={pointerMetrics.lockStrength}
             />
 
             {/* Bottom Viewport Info Strip */}
             <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#111217]/90 px-3.5 py-2 font-mono text-xs text-zinc-300 backdrop-blur-md tabular-nums">
               <span className="truncate">
-                {activeGame.packageName}
+                {activeGame.packageName} · Target: {zoneProfile.label}
                 {lastZoneLabel ? ` · Last: ${lastZoneLabel}` : ''}
               </span>
               <span>
-                Headshots: {headHits} · Chest: {chestHits} · Head Rate: {headshotRate}% ({totalShots} shots)
+                Head: {headHits} · Neck: {neckHits} · Chest: {chestHits} · Precision Rate: {targetHitRate}% ({totalShots})
               </span>
             </div>
           </div>
@@ -714,7 +1194,7 @@ export function OverlayHudSimulator({
                 </div>
                 <div className="flex items-center gap-2 font-mono text-xs">
                   <span className="text-zinc-400">
-                    {densityDpi} DPI · {AIM_MODE_LABELS[aimMode]} · Threshold {precisionLockStrength}%
+                    {densityDpi} DPI · {AIM_MODE_LABELS[aimMode]} · {telemetry.touchPollingHz}Hz
                   </span>
                   <span aria-hidden="true" className="text-zinc-600">·</span>
                   <motion.span
@@ -735,7 +1215,7 @@ export function OverlayHudSimulator({
                   <div>
                     <div className="flex items-baseline justify-between">
                       <span className="text-xs font-medium text-zinc-300">
-                        Real-Time Lock Strength
+                        Real-Time {zoneProfile.label} Lock Strength
                       </span>
                       <AnimatedNumber
                         value={pointerMetrics.lockStrength}
@@ -756,9 +1236,9 @@ export function OverlayHudSimulator({
 
                   <div className="grid grid-cols-2 gap-3 pt-1 font-mono text-xs tabular-nums sm:grid-cols-4">
                     <div>
-                      <div className="text-[11px] text-zinc-400">Head Offset</div>
+                      <div className="text-[11px] text-zinc-400">Zone Offset</div>
                       <div className="mt-0.5 font-semibold text-zinc-100">
-                        {pointerMetrics.inside ? `${pointerMetrics.distToHeadPx} px` : '--'}
+                        {pointerMetrics.inside ? `${pointerMetrics.distToTargetPx} px` : '--'}
                       </div>
                     </div>
                     <div>
@@ -817,31 +1297,226 @@ export function OverlayHudSimulator({
               </div>
             </div>
           )}
+
+          {/* AI Drag Coach */}
+          {coachDiagnosis && (
+            <div className="rounded-xl border border-white/[0.08] bg-[#111217]/90 p-5 backdrop-blur-xl">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-base font-semibold text-zinc-100">
+                      AI Drag Coach (10-Shot EMA + PC Curve)
+                    </h2>
+                    <span className="font-mono text-[11px] font-semibold text-emerald-400">
+                      {coachDiagnosis.confidencePct}% Confidence · {coachDiagnosis.hitRatePct}% Hit Rate
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    Swipe upward inside the Practice Range to measure your real lift velocity &amp; lead, and calibrate your Android 2-Stage PC Drag Macro.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleAutoCoach}
+                    className={`min-h-[34px] rounded-lg border px-3 text-xs font-semibold ${
+                      autoCoachEnabled
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                        : 'border-white/10 bg-[#0A0B0F] text-zinc-400'
+                    }`}
+                  >
+                    Auto-Tune {autoCoachEnabled ? 'On' : 'Off'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleDisplayClarity}
+                    className={`min-h-[34px] rounded-lg border px-3 text-xs font-semibold ${
+                      displayClarityEnabled
+                        ? 'border-white/30 bg-zinc-100 text-[#07070A]'
+                        : 'border-white/10 bg-[#0A0B0F] text-zinc-400'
+                    }`}
+                  >
+                    Display Clarity {displayClarityEnabled ? 'Max' : 'Std'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-[#FF2E4C]">
+                    {coachDiagnosis.headline}
+                  </span>
+                  <div className="flex items-center gap-1 font-mono text-[10px]">
+                    {shotHistory.slice(0, 8).map((s) => (
+                      <span
+                        key={s.id}
+                        className={`rounded px-1.5 py-0.5 uppercase ${
+                          s.outcome === 'head'
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : s.outcome === 'body'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-red-500/20 text-red-300'
+                        }`}
+                      >
+                        {s.outcome}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-zinc-300">{coachDiagnosis.reason}</p>
+                <p className="mt-1 font-mono text-[11px] text-emerald-400">
+                  Fix: {coachDiagnosis.actionTaken}
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onRecordShot?.('body', -34)}
+                    className="min-h-[34px] rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+                  >
+                    + Hit Body (Too Low)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRecordShot?.('over', 32)}
+                    className="min-h-[34px] rounded-lg border border-red-500/40 bg-red-500/10 px-3 text-xs font-semibold text-red-300 hover:bg-red-500/20"
+                  >
+                    + Over-Drag (Too High)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRecordShot?.('head', 0)}
+                    className="min-h-[34px] rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+                  >
+                    + Hit Head
+                  </button>
+                  {onApplyCoachFix && (
+                    <button
+                      type="button"
+                      onClick={onApplyCoachFix}
+                      className="ml-auto min-h-[34px] rounded-lg bg-[#FF2E4C] px-3.5 text-xs font-semibold text-white hover:bg-[#FF4762]"
+                    >
+                      Apply Fix Now
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Headshot Calibration + Crosshair Controls */}
         <div className="space-y-6 lg:col-span-4">
           {/* Dedicated Headshot Calibration Section */}
           <section className="rounded-xl border border-white/10 bg-[#111217]/90 p-6 backdrop-blur-xl">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Target className="h-4 w-4 text-[#FF2E4C]" aria-hidden="true" />
                 <h2 className="font-display text-lg font-semibold text-zinc-100">
                   Headshot Calibration
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={handleApplyFreeFirePreset}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#FF2E4C]/45 bg-[#FF2E4C]/15 px-2.5 text-[11px] font-semibold text-zinc-100 whitespace-nowrap transition-colors hover:bg-[#FF2E4C]/30"
-              >
-                <Flame className="h-3 w-3 text-[#FF2E4C]" aria-hidden="true" />
-                <span>FF India / MAX</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleApplyFreeFirePreset}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#FF2E4C]/45 bg-[#FF2E4C]/15 px-2.5 text-[11px] font-semibold text-zinc-100 whitespace-nowrap transition-colors hover:bg-[#FF2E4C]/30"
+                >
+                  <Flame className="h-3 w-3 text-[#FF2E4C]" aria-hidden="true" />
+                  <span>POCO M7 · FF</span>
+                </button>
+                {onApplyLowEndZeroLagSetup && (
+                  <button
+                    type="button"
+                    onClick={onApplyLowEndZeroLagSetup}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-200 whitespace-nowrap transition-colors hover:bg-emerald-500/25"
+                  >
+                    <Zap className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                    <span>0.65x Low-End</span>
+                  </button>
+                )}
+              </div>
             </div>
             <p className="mt-1 text-xs text-zinc-400">
-              Tune lock-on threshold and enable a persistent circular crosshair that shifts color per aim mode.
+              1-click POCO M7 or Low-End 0.65x Zero-Lag calibration with PC 2-Stage Drag Curve &amp; Touch Boost.
             </p>
+
+            {/* One-Tap vs SMG Spray Quick Selector */}
+            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-1">
+              <button
+                type="button"
+                onClick={() => onChangeWeaponType?.('one-tap')}
+                className={`min-h-[34px] rounded-md px-2 text-xs font-semibold transition-colors ${
+                  weaponType === 'one-tap'
+                    ? 'bg-[#FF2E4C] text-white'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                One-Tap Head
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeWeaponType?.('smg-spray')}
+                className={`min-h-[34px] rounded-md px-2 text-xs font-semibold transition-colors ${
+                  weaponType === 'smg-spray'
+                    ? 'bg-emerald-500 text-[#07070A]'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                SMG Spray
+              </button>
+            </div>
+
+            {/* Simple Head-Drag Macro Selector */}
+            <div className="mt-3 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-zinc-200">Head-Drag Macro</span>
+                <span className="font-mono text-[11px] text-[#FF2E4C] tabular-nums">
+                  {macroConfig.level === 'off'
+                    ? 'OFF'
+                    : `${macroConfig.speedMs}ms · ${macroConfig.liftPx}px`}
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-1.5">
+                {(['off', 'pro', 'max'] as MacroLevel[]).map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => onChangeMacroLevel?.(lvl)}
+                    className={`min-h-[32px] rounded-md text-xs font-semibold uppercase transition-colors ${
+                      macroConfig.level === lvl
+                        ? lvl === 'off'
+                          ? 'bg-zinc-200 text-[#07070A]'
+                          : 'bg-[#FF2E4C] text-white'
+                        : 'bg-[#16181F] text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+              {onChangeMacroConfig && macroConfig.level !== 'off' && (
+                <div className="mt-2.5 flex items-center gap-2 text-[11px] text-zinc-400">
+                  <span className="shrink-0">Drag Lift</span>
+                  <input
+                    type="range"
+                    min={110}
+                    max={340}
+                    step={5}
+                    value={macroConfig.liftPx}
+                    onChange={(e) =>
+                      onChangeMacroConfig({ ...macroConfig, liftPx: Number(e.target.value) })
+                    }
+                    aria-label="Macro drag lift pixels"
+                    className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-[#16181F] accent-[#FF2E4C]"
+                  />
+                  <span className="font-mono text-zinc-200 tabular-nums shrink-0">
+                    {macroConfig.liftPx}px
+                  </span>
+                </div>
+              )}
+            </div>
 
             <div className="mt-5 space-y-4">
               {/* Precision Lock Strength Slider (0-100%) */}
@@ -942,7 +1617,7 @@ export function OverlayHudSimulator({
             <div className="mt-4 space-y-3">
               <button
                 type="button"
-                onClick={() => setDrawerOpen((v) => !v)}
+                onClick={() => onChangeDrawerOpen(!drawerOpen)}
                 className="flex min-h-[44px] w-full items-center justify-between rounded-lg border border-white/15 bg-zinc-100 px-4 py-2.5 text-xs font-semibold text-[#07070A] transition-colors hover:bg-white"
               >
                 <span>In-Game Space Deck</span>

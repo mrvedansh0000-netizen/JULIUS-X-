@@ -1,5 +1,7 @@
 package com.juliusx.gamespace
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -38,6 +40,13 @@ class SplashActivity : AppCompatActivity() {
             .setInterpolator(DecelerateInterpolator())
             .start()
 
+        ObjectAnimator.ofFloat(core3d, "translationY", -14f, 14f).apply {
+            duration = 1200L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
+
         shockwave.scaleX = 0.4f
         shockwave.scaleY = 0.4f
         shockwave.alpha = 0.85f
@@ -61,6 +70,14 @@ class SplashActivity : AppCompatActivity() {
             .setDuration(520L)
             .setInterpolator(OvershootInterpolator(1.3f))
             .start()
+
+        ObjectAnimator.ofFloat(title, "translationY", -5f, 5f).apply {
+            startDelay = 600L
+            duration = 1100L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
 
         sweep.scaleX = 0f
         sweep.animate()

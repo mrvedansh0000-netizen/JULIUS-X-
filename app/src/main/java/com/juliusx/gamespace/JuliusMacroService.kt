@@ -52,16 +52,18 @@ class JuliusMacroService : AccessibilityService() {
         val level = EnginePrefs.getMacroLevel(context)
         if (level == "OFF") return
 
-        val liftPx = EnginePrefs.getMacroLiftPx(context).toFloat().coerceIn(80f, 450f)
+        val dpiNorm = (EnginePrefs.getDpi(context) / 440f).coerceIn(0.8f, 1.25f)
+        val stage1Ratio = (EnginePrefs.getStage1BreakPct(context) / 100f).coerceIn(0.54f, 0.76f)
+        val liftPx = (EnginePrefs.getMacroLiftPx(context) * dpiNorm).coerceIn(90f, 440f)
         val durationMs = EnginePrefs.getMacroSpeedMs(context).toLong().coerceIn(48L, 350L)
         val useJHook = EnginePrefs.isMacroJHook(context)
         val endY = (startY - liftPx).coerceAtLeast(30f)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Stage 1 (42% time, 68% lift): fast snap past torso aim-lock
-            val stage1Ms = (durationMs * 42L / 100L).coerceAtLeast(22L)
-            val stage2Ms = (durationMs - stage1Ms).coerceAtLeast(28L)
-            val stage1Y = (startY - liftPx * 0.68f).coerceAtLeast(endY + 12f)
+            // Stage 1 (38% time): fast snap past chest aim-lock; Stage 2 (62% time): quadratic head-brake
+            val stage1Ms = (durationMs * 38L / 100L).coerceAtLeast(20L)
+            val stage2Ms = (durationMs - stage1Ms).coerceAtLeast(30L)
+            val stage1Y = (startY - liftPx * stage1Ratio).coerceAtLeast(endY + 12f)
             val hookX = if (useJHook) (startX - 24f).coerceAtLeast(16f) else startX
 
             val path1 = Path().apply {
@@ -74,7 +76,8 @@ class JuliusMacroService : AccessibilityService() {
             }
             val path2 = Path().apply {
                 moveTo(startX, stage1Y)
-                lineTo(startX, endY)
+                // Quadratic ease-out deceleration so crosshair settles cleanly like PC drag
+                quadTo(startX, (stage1Y + endY * 2f) / 3f, startX, endY)
             }
 
             val stroke1 = GestureDescription.StrokeDescription(path1, 0L, stage1Ms, true)

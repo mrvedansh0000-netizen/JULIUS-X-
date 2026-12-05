@@ -5,10 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import rikka.shizuku.Shizuku
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -18,6 +21,36 @@ object ShizukuBooster {
     @Volatile
     var lastPingMs: Int = 24
         private set
+
+    fun getMaxSupportedRefreshRate(context: Context): Float {
+        return try {
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
+            if (display != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                display.supportedModes.maxOfOrNull { it.refreshRate } ?: display.refreshRate
+            } else {
+                display?.refreshRate ?: 60f
+            }
+        } catch (_: Exception) {
+            60f
+        }
+    }
+
+    fun getDeviceTierLabel(context: Context): String {
+        return try {
+            val actManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            actManager.getMemoryInfo(memInfo)
+            val totalGb = memInfo.totalMem / (1024f * 1024f * 1024f)
+            when {
+                totalGb <= 4.5f -> "LOW-END"
+                totalGb <= 6.5f -> "MID"
+                else -> "FLAGSHIP"
+            }
+        } catch (_: Exception) {
+            "MID"
+        }
+    }
 
     fun measurePingMs(onResult: (Int) -> Unit) {
         val mainHandler = Handler(Looper.getMainLooper())
@@ -42,6 +75,118 @@ object ShizukuBooster {
         runCommand("cmd wifi set-power-save-mode disabled")
         runCommand("cmd content set-sync-automatically false")
         runCommand("dumpsys deviceidle whitelist +$gamePackage")
+    }
+
+    fun applyThermalGuard(enabled: Boolean) {
+        if (enabled) {
+            runCommand("cmd package bg-dexopt-job --cancel")
+            runCommand("cmd content set-sync-automatically false")
+            runCommand("cmd power set-fixed-performance-mode-enabled false")
+        }
+    }
+
+    fun applyGpuScale(gamePackage: String, scale: Float, fpsCap: Int = 60) {
+        val cleanScale = scale.coerceIn(0.55f, 1.0f)
+        runCommand("cmd game set --mode performance --fps $fpsCap --downscale $cleanScale $gamePackage")
+    }
+
+    fun applyFpsExpander(tier: String, gamePackage: String, context: Context? = null) {
+        val maxHz = if (context != null) getMaxSupportedRefreshRate(context) else 120f
+        val scale = if (context != null) EnginePrefs.getRenderScale(context) else 0.75f
+        when (tier) {
+            "40TO60" -> {
+                val targetHz = 60.0f.coerceAtMost(maxHz)
+                runCommand("cmd game set --mode performance --fps 60 --downscale $scale $gamePackage")
+                runCommand("settings put system peak_refresh_rate $targetHz")
+                runCommand("cmd package bg-dexopt-job --cancel")
+            }
+            "60TO90" -> {
+                val safeHz = 90.0f.coerceAtMost(maxHz)
+                runCommand("settings put system peak_refresh_rate $safeHz")
+                runCommand("settings put system min_refresh_rate $safeHz")
+                runCommand("cmd game set --mode performance --fps ${safeHz.toInt()} --downscale $scale $gamePackage")
+            }
+            "90TO120" -> {
+                val safeHz = 120.0f.coerceAtMost(maxHz)
+                runCommand("settings put system peak_refresh_rate $safeHz")
+                runCommand("settings put system min_refresh_rate $safeHz")
+                runCommand("cmd game set --mode performance --fps ${safeHz.toInt()} --downscale $scale $gamePackage")
+            }
+            else -> {
+                runCommand("settings delete system peak_refresh_rate")
+                runCommand("settings delete system min_refresh_rate")
+            }
+        }
+    }
+
+    fun applyTouchRateBoost(tier: String) {
+        when (tier) {
+            "360HZ" -> {
+                runCommand("settings put system pointer_speed 7")
+                runCommand("settings put secure long_press_timeout 180")
+                runCommand("settings put secure multi_press_timeout 180")
+                runCommand("settings put global window_animation_scale 0.0")
+                runCommand("settings put global transition_animation_scale 0.0")
+                runCommand("settings put global animator_duration_scale 0.0")
+            }
+            "240HZ" -> {
+                runCommand("settings put system pointer_speed 5")
+                runCommand("settings put secure long_press_timeout 220")
+                runCommand("settings put secure multi_press_timeout 220")
+                runCommand("settings put global window_animation_scale 0.5")
+            }
+            else -> {
+                runCommand("settings put system pointer_speed 0")
+                runCommand("settings put secure long_press_timeout 400")
+                runCommand("settings put secure multi_press_timeout 300")
+            }
+        }
+    }
+
+    fun applyDiabloMode(context: Context, gamePackage: String) {
+        applyThermalGuard(true)
+        applyFpsExpander("90TO120", gamePackage, context)
+        applyTouchRateBoost("360HZ")
+        boostGameAndKillLag(context, gamePackage)
+        setGameDnd(true)
+    }
+
+    fun applyZeroLagLowEndFullBoost(context: Context, gamePackage: String) {
+        applyThermalGuard(true)
+        applyGpuScale(gamePackage, 0.65f, 60)
+        applyFpsExpander(EnginePrefs.getFpsExpanderTier(context), gamePackage, context)
+        applyTouchRateBoost("360HZ")
+        boostGameAndKillLag(context, gamePackage)
+        setGameDnd(true)
+        applyDisplayClarityBoost(true)
+        val plugin = AxPluginManager.loadPlugins(context).firstOrNull { it.id == "ax-zero-lag-pc-head" }
+        if (plugin != null && plugin.enabled) {
+            executeSafeAxCommands(plugin.commands)
+        }
+    }
+
+    fun executeSafeAxCommands(commands: List<String>) {
+        for (cmd in commands) {
+            if (AxPluginManager.isCommandSafe(cmd)) {
+                runCommand(cmd)
+            }
+        }
+    }
+
+    fun restoreSafeDefaults(@Suppress("UNUSED_PARAMETER") context: Context, gamePackage: String) {
+        runCommand("settings put global window_animation_scale 1.0")
+        runCommand("settings put global transition_animation_scale 1.0")
+        runCommand("settings put global animator_duration_scale 1.0")
+        runCommand("settings put system pointer_speed 0")
+        runCommand("settings put secure long_press_timeout 400")
+        runCommand("settings put secure multi_press_timeout 300")
+        runCommand("settings delete system peak_refresh_rate")
+        runCommand("settings delete system min_refresh_rate")
+        runCommand("cmd game mode standard $gamePackage")
+        runCommand("cmd power set-fixed-performance-mode-enabled false")
+        runCommand("cmd notification set_dnd off")
+        runCommand("settings put system screen_brightness_mode 1")
+        runCommand("cmd content set-sync-automatically true")
     }
 
     fun isShizukuReady(): Boolean {
@@ -81,13 +226,10 @@ object ShizukuBooster {
 
     fun applyPocoM7FullBoost(context: Context, gamePackage: String) {
         applyPerformanceMode(context, gamePackage, EnginePrefs.getPerfMode(context))
+        applyThermalGuard(EnginePrefs.isThermalGuardEnabled(context))
+        applyFpsExpander(EnginePrefs.getFpsExpanderTier(context), gamePackage, context)
+        applyTouchRateBoost(EnginePrefs.getTouchBoostTier(context))
         applyPingGuard(gamePackage)
-        if (EnginePrefs.isSmoothGraphics(context)) {
-            runCommand("cmd game set --mode performance --fps 120 --downscale 0.85 $gamePackage")
-        }
-        if (EnginePrefs.isMaxTouchSpeed(context)) {
-            runCommand("settings put system pointer_speed 7")
-        }
         if (EnginePrefs.isDndEnabled(context)) {
             setGameDnd(true)
         }
@@ -118,17 +260,10 @@ object ShizukuBooster {
                 runCommand("cmd wifi set-power-save-mode disabled")
             }
             "WILD" -> {
-                runCommand("cmd power set-fixed-performance-mode-enabled true")
+                applyThermalGuard(EnginePrefs.isThermalGuardEnabled(context))
                 boostGameAndKillLag(context, gamePackage)
-                if (EnginePrefs.isSmoothGraphics(context)) {
-                    runCommand("cmd game set --mode performance --fps 120 --downscale 0.85 $gamePackage")
-                }
-                if (EnginePrefs.isMaxTouchSpeed(context)) {
-                    runCommand("settings put system pointer_speed 7")
-                }
-                runCommand("settings put global window_animation_scale 0.0")
-                runCommand("settings put global transition_animation_scale 0.0")
-                runCommand("settings put global animator_duration_scale 0.0")
+                applyFpsExpander(EnginePrefs.getFpsExpanderTier(context), gamePackage, context)
+                applyTouchRateBoost(EnginePrefs.getTouchBoostTier(context))
             }
             else -> {
                 runCommand("cmd power set-fixed-performance-mode-enabled false")
@@ -158,9 +293,11 @@ object ShizukuBooster {
         val memInfo = ActivityManager.MemoryInfo()
         actManager.getMemoryInfo(memInfo)
         val freeRamPct = (memInfo.availMem * 100) / memInfo.totalMem
+        val tier = getDeviceTierLabel(context)
+        val maxHz = getMaxSupportedRefreshRate(context).toInt()
 
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val temp = (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0f
-        return "RAM: ${freeRamPct}% Free | ${temp}°C | Ping: ${lastPingMs}ms"
+        return "$tier | RAM: ${freeRamPct}% | ${temp}°C | ${maxHz}Hz | ${lastPingMs}ms"
     }
 }

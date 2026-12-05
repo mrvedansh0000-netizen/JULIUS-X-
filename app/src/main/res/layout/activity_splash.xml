@@ -52,7 +52,7 @@
         android:layout_marginTop="10dp"
         android:fontFamily="monospace"
         android:letterSpacing="0.18"
-        android:text="3D CYBER-ENGINE · AI TRIGGER"
+        android:text="120 FPS · THERMAL GUARD · AX PLUGINS"
         android:textColor="#A1A1AA"
         android:textSize="11sp" />
 </LinearLayout>

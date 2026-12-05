@@ -22,6 +22,7 @@ class JuliusAutoDetectService : Service() {
     companion object {
         const val EXTRA_FORCE_SHOW_HUD = "force_show_hud"
         const val EXTRA_TARGET_GAME = "target_game"
+        const val EXTRA_EXPAND_DECK = "expand_deck"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -33,6 +34,7 @@ class JuliusAutoDetectService : Service() {
     private var fpsMonitor: FpsMonitor? = null
     private var activeGamePackage: String? = null
     private var hudPingTick = 0
+    private var expandDeckCallback: ((Boolean) -> Unit)? = null
 
     private val overlayUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -108,14 +110,18 @@ class JuliusAutoDetectService : Service() {
         }
 
         val forceShow = intent?.getBooleanExtra(EXTRA_FORCE_SHOW_HUD, false) ?: false
+        val expandDeck = intent?.getBooleanExtra(EXTRA_EXPAND_DECK, false) ?: false
         val targetGame = intent?.getStringExtra(EXTRA_TARGET_GAME)
-        if (forceShow || EnginePrefs.isAlwaysShowFloatingBar(this)) {
+        if (forceShow || expandDeck || EnginePrefs.isAlwaysShowFloatingBar(this)) {
             val pkg = targetGame
                 ?: activeGamePackage
                 ?: GameDetectorHelper.findFreeFirePackage(this)
                 ?: "com.dts.freefiremax"
             activeGamePackage = pkg
             showFloatingHud(pkg)
+            if (expandDeck) {
+                expandDeckCallback?.invoke(true)
+            }
             if (EnginePrefs.isHorizonEnabled(this)) showHorizonCrosshair()
             if (EnginePrefs.getMacroLevel(this) != "OFF") showMacroTriggerOverlay()
         }
@@ -171,9 +177,15 @@ class JuliusAutoDetectService : Service() {
         val btnRise = view.findViewById<Button>(R.id.btnModeRise)
         val btnWild = view.findViewById<Button>(R.id.btnModeWild)
 
+        val btnDeckFpsExp = view.findViewById<Button>(R.id.btnDeckFpsExpander)
+        val btnDeckTouch = view.findViewById<Button>(R.id.btnDeckTouchBoost)
+        val btnDeckZone = view.findViewById<Button>(R.id.btnDeckZone)
+
         val btnAimOneTap = view.findViewById<Button>(R.id.btnDeckOneTap)
         val btnAimSmg = view.findViewById<Button>(R.id.btnDeckSmg)
         val btnDeckPoco = view.findViewById<Button>(R.id.btnDeckPocoM7)
+        val btnDeckGpuScale = view.findViewById<Button>(R.id.btnDeckGpuScale)
+        val btnDeckZeroLag = view.findViewById<Button>(R.id.btnDeckZeroLag)
 
         val btnDeckMacroOff = view.findViewById<Button>(R.id.btnDeckMacroOff)
         val btnDeckMacroPro = view.findViewById<Button>(R.id.btnDeckMacroPro)
@@ -213,6 +225,7 @@ class JuliusAutoDetectService : Service() {
                 tvEdgePill.visibility = View.VISIBLE
             }
         }
+        expandDeckCallback = { open -> updateDeckVisibility(open) }
 
         fun refreshDeckButtons() {
             val mode = EnginePrefs.getPerfMode(this)
@@ -250,6 +263,39 @@ class JuliusAutoDetectService : Service() {
                 )
             }
 
+            val fpsTier = EnginePrefs.getFpsExpanderTier(this)
+            val touchTier = EnginePrefs.getTouchBoostTier(this)
+            val zone = EnginePrefs.getTargetZone(this)
+            btnDeckFpsExp.text = when (fpsTier) {
+                "40TO60" -> "40->60"
+                "60TO90" -> "60->90"
+                "90TO120" -> "90->120"
+                else -> "FPS:OFF"
+            }
+            btnDeckFpsExp.setBackgroundColor(Color.parseColor(if (fpsTier == "OFF") "#181A22" else "#10B981"))
+            btnDeckFpsExp.setTextColor(Color.parseColor(if (fpsTier == "OFF") "#A1A1AA" else "#07070A"))
+
+            btnDeckTouch.text = when (touchTier) {
+                "360HZ" -> "360Hz"
+                "240HZ" -> "240Hz"
+                else -> "TCH:STD"
+            }
+            btnDeckTouch.setBackgroundColor(Color.parseColor(if (touchTier == "OFF") "#181A22" else "#38BDF8"))
+            btnDeckTouch.setTextColor(Color.parseColor(if (touchTier == "OFF") "#A1A1AA" else "#07070A"))
+
+            btnDeckZone.text = "AIM:$zone"
+            btnDeckZone.setBackgroundColor(Color.parseColor("#FF2E4C"))
+            btnDeckZone.setTextColor(Color.parseColor("#FFFFFF"))
+
+            val scale = EnginePrefs.getRenderScale(this)
+            btnDeckGpuScale.text = when {
+                scale <= 0.68f -> "GPU:0.65x"
+                scale <= 0.80f -> "GPU:0.75x"
+                else -> "GPU:1.0x"
+            }
+            btnDeckGpuScale.setBackgroundColor(Color.parseColor(if (scale <= 0.68f) "#10B981" else if (scale <= 0.80f) "#F59E0B" else "#181A22"))
+            btnDeckGpuScale.setTextColor(Color.parseColor(if (scale <= 0.80f) "#07070A" else "#A1A1AA"))
+
             tvHudCoachNote.text = EnginePrefs.getLastCoachNote(this)
             switchHorizon.isChecked = EnginePrefs.isHorizonEnabled(this)
             switchDnd.isChecked = EnginePrefs.isDndEnabled(this)
@@ -260,19 +306,28 @@ class JuliusAutoDetectService : Service() {
         updateDeckVisibility(false)
 
         var initialY = 0
+        var initialTouchX = 0f
         var initialTouchY = 0f
         var moved = false
+        var swipedOpen = false
         tvEdgePill.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialY = params.y
+                    initialTouchX = event.rawX
                     initialTouchY = event.rawY
                     moved = false
+                    swipedOpen = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    val dxLeft = initialTouchX - event.rawX
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (abs(dy) > 10) {
+                    if (dxLeft > 32f && !swipedOpen) {
+                        swipedOpen = true
+                        moved = true
+                        updateDeckVisibility(true)
+                    } else if (abs(dy) > 10 && !swipedOpen) {
                         moved = true
                         params.y = (initialY + dy).coerceAtLeast(40)
                         windowManager.updateViewLayout(view, params)
@@ -280,17 +335,65 @@ class JuliusAutoDetectService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) updateDeckVisibility(true)
+                    if (!moved && !swipedOpen) updateDeckVisibility(true)
                     true
                 }
                 else -> false
             }
         }
 
+        btnDeckFpsExp.setOnClickListener {
+            val order = listOf("OFF", "40TO60", "60TO90", "90TO120")
+            val cur = EnginePrefs.getFpsExpanderTier(this)
+            val next = order[(order.indexOf(cur) + 1) % order.size]
+            EnginePrefs.setFpsExpanderTier(this, next)
+            ShizukuBooster.applyFpsExpander(next, gamePkg, this)
+            refreshDeckButtons()
+        }
+
+        btnDeckTouch.setOnClickListener {
+            val order = listOf("OFF", "240HZ", "360HZ")
+            val cur = EnginePrefs.getTouchBoostTier(this)
+            val next = order[(order.indexOf(cur) + 1) % order.size]
+            EnginePrefs.setTouchBoostTier(this, next)
+            ShizukuBooster.applyTouchRateBoost(next)
+            refreshDeckButtons()
+        }
+
+        btnDeckZone.setOnClickListener {
+            val order = listOf("HEAD", "NECK", "CHEST")
+            val cur = EnginePrefs.getTargetZone(this)
+            val next = order[(order.indexOf(cur) + 1) % order.size]
+            EnginePrefs.setTargetZone(this, next)
+            refreshDeckButtons()
+            crosshairView?.syncFromPrefs(this)
+        }
+
+        btnDeckGpuScale.setOnClickListener {
+            val cur = EnginePrefs.getRenderScale(this)
+            val next = when {
+                cur > 0.90f -> 0.75f
+                cur > 0.70f -> 0.65f
+                else -> 1.0f
+            }
+            EnginePrefs.setRenderScale(this, next)
+            ShizukuBooster.applyGpuScale(gamePkg, next)
+            refreshDeckButtons()
+        }
+
+        btnDeckZeroLag.setOnClickListener {
+            EnginePrefs.applyZeroLagLowEndPreset(this)
+            ShizukuBooster.applyZeroLagLowEndFullBoost(this, gamePkg)
+            refreshDeckButtons()
+            showHorizonCrosshair()
+            showMacroTriggerOverlay()
+        }
+
         btnCollapse.setOnClickListener { updateDeckVisibility(false) }
 
         btnDeckPowerOff.setOnClickListener {
-            EnginePrefs.setEngineMasterOn(this, false)
+            EnginePrefs.resetAllSessionToggles(this)
+            ShizukuBooster.restoreSafeDefaults(this, gamePkg)
             removeOverlays()
             stopSelf()
         }
@@ -591,6 +694,17 @@ class JuliusAutoDetectService : Service() {
             .setContentText("POCO M7 Zero-Lag & Side FPS Deck armed...")
             .setSmallIcon(R.drawable.ic_julius_x_logo)
             .build()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (EnginePrefs.isAutoResetOnClose(this)) {
+            val pkg = activeGamePackage ?: "com.dts.freefiremax"
+            EnginePrefs.resetAllSessionToggles(this)
+            ShizukuBooster.restoreSafeDefaults(this, pkg)
+            removeOverlays()
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {

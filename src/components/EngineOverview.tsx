@@ -5,21 +5,51 @@ import {
   Code2,
   Cpu,
   Download,
+  Flame,
+  Gauge,
   Instagram,
   Layers,
   Play,
   Plus,
+  Power,
+  Puzzle,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Target,
   Terminal,
+  ThermometerSnowflake,
   Trash2,
+  Volume2,
   Zap,
 } from 'lucide-react';
-import { DetectedGame } from '../utils/sensitivityEngine';
+import { motion } from 'motion/react';
+import {
+  BOT_ZONE_PROFILES,
+  BotTargetZone,
+  DetectedGame,
+  FPS_EXPANDER_OPTIONS,
+  FpsExpanderTier,
+  GPU_SCALE_OPTIONS,
+  GpuScaleTier,
+  MacroConfig,
+  MacroLevel,
+  TOUCH_RATE_OPTIONS,
+  TouchRateTier,
+  WeaponAimType,
+  getFpsExpanderConfig,
+  getGpuScaleConfig,
+} from '../utils/sensitivityEngine';
+import { CoachDiagnosis, ShotOutcome } from '../utils/dragCoachEngine';
 import { FpsTelemetry } from '../hooks/useFpsMonitor';
 import { ANDROID_PROJECT_FILES } from '../data/androidProjectFiles';
 import { buildZipBlob } from '../utils/zipBuilder';
+import { playJuliusVoice } from '../utils/cyberVoice';
+import { CyberCore3D } from './CyberCore3D';
+import { Cute3DBadge } from './Cute3DBadge';
 
 interface EngineOverviewProps {
   shizukuConnected: boolean;
@@ -28,10 +58,31 @@ interface EngineOverviewProps {
   onToggleOverlayPermission: () => void;
   usageAccessPermission: boolean;
   onToggleUsageAccessPermission: () => void;
+  macroPermission: boolean;
+  onToggleMacroPermission: () => void;
   engineActive: boolean;
   onStartEngine: () => void;
+  diabloMode: boolean;
+  onToggleDiabloMode: () => void;
+  thermalGuard: boolean;
+  onToggleThermalGuard: () => void;
+  fpsExpanderTier: FpsExpanderTier;
+  onChangeFpsExpanderTier: (tier: FpsExpanderTier) => void;
+  touchRateTier: TouchRateTier;
+  onChangeTouchRateTier: (tier: TouchRateTier) => void;
+  gpuScaleTier: GpuScaleTier;
+  onChangeGpuScaleTier: (tier: GpuScaleTier) => void;
+  botTargetZone: BotTargetZone;
+  onChangeBotTargetZone: (zone: BotTargetZone) => void;
+  smoothGraphics: boolean;
+  onToggleSmoothGraphics: () => void;
+  autoResetOnClose: boolean;
+  onToggleAutoResetOnClose: () => void;
+  onResetAllSession: () => void;
   zeroLagIsolation: boolean;
   onToggleZeroLagIsolation: () => void;
+  activePluginsCount: number;
+  onOpenPluginsTab: () => void;
   telemetry: FpsTelemetry;
   games: DetectedGame[];
   onAddGame: (pkg: string, title: string) => void;
@@ -39,7 +90,22 @@ interface EngineOverviewProps {
   onToggleGameAutoBoost: (pkg: string) => void;
   onLaunchGameHud: (game: DetectedGame) => void;
   onRunBoost: (pkg: string) => void;
+  onApplyPocoM7Setup: () => void;
+  onApplyLowEndZeroLagSetup: () => void;
+  weaponType: WeaponAimType;
+  onChangeWeaponType: (weapon: WeaponAimType) => void;
+  macroConfig: MacroConfig;
+  onChangeMacroLevel: (level: MacroLevel) => void;
+  onChangeMacroConfig: (next: MacroConfig) => void;
+  coachDiagnosis: CoachDiagnosis;
+  autoCoachEnabled: boolean;
+  onToggleAutoCoach: () => void;
+  onRecordShot: (outcome: ShotOutcome, errorPx?: number) => void;
+  displayClarityEnabled: boolean;
+  onToggleDisplayClarity: () => void;
   onOpenSourceTab: () => void;
+  onLaunchFreeFire: () => void;
+  onOpenFloatingDeck: () => void;
   lastBoostInfo: { pkg: string; timestamp: string } | null;
   statusMessage: string | null;
 }
@@ -51,10 +117,31 @@ export function EngineOverview({
   onToggleOverlayPermission,
   usageAccessPermission,
   onToggleUsageAccessPermission,
+  macroPermission,
+  onToggleMacroPermission,
   engineActive,
   onStartEngine,
+  diabloMode,
+  onToggleDiabloMode,
+  thermalGuard,
+  onToggleThermalGuard,
+  fpsExpanderTier,
+  onChangeFpsExpanderTier,
+  touchRateTier,
+  onChangeTouchRateTier,
+  gpuScaleTier,
+  onChangeGpuScaleTier,
+  botTargetZone,
+  onChangeBotTargetZone,
+  smoothGraphics,
+  onToggleSmoothGraphics,
+  autoResetOnClose,
+  onToggleAutoResetOnClose,
+  onResetAllSession,
   zeroLagIsolation,
   onToggleZeroLagIsolation,
+  activePluginsCount,
+  onOpenPluginsTab,
   telemetry,
   games,
   onAddGame,
@@ -62,7 +149,22 @@ export function EngineOverview({
   onToggleGameAutoBoost,
   onLaunchGameHud,
   onRunBoost,
+  onApplyPocoM7Setup,
+  onApplyLowEndZeroLagSetup,
+  weaponType,
+  onChangeWeaponType,
+  macroConfig,
+  onChangeMacroLevel,
+  onChangeMacroConfig,
+  coachDiagnosis,
+  autoCoachEnabled,
+  onToggleAutoCoach,
+  onRecordShot,
+  displayClarityEnabled,
+  onToggleDisplayClarity,
   onOpenSourceTab,
+  onLaunchFreeFire,
+  onOpenFloatingDeck,
   lastBoostInfo,
   statusMessage,
 }: EngineOverviewProps) {
@@ -70,6 +172,10 @@ export function EngineOverview({
   const [newPackage, setNewPackage] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [zipDownloaded, setZipDownloaded] = useState(false);
+
+  const expanderCfg = getFpsExpanderConfig(fpsExpanderTier);
+  const touchOpt = TOUCH_RATE_OPTIONS.find((t) => t.tier === touchRateTier) ?? TOUCH_RATE_OPTIONS[0];
+  const gpuScaleCfg = getGpuScaleConfig(gpuScaleTier);
 
   const handleDirectDownloadZip = () => {
     const entries = ANDROID_PROJECT_FILES.map((file) => ({
@@ -127,30 +233,45 @@ export function EngineOverview({
 
   const shizukuCommands = [
     {
-      step: '01. Force High Performance Game Mode',
-      cmd: `cmd game mode performance ${activeBoostPkg}`,
+      step: `01. FPS Expander (${expanderCfg.label}) & GPU Scale (${gpuScaleCfg.shortLabel})`,
+      cmd: expanderCfg.targetHz
+        ? `settings put system peak_refresh_rate ${expanderCfg.targetHz}.0 && cmd game set --mode performance --fps ${expanderCfg.targetHz} --downscale ${gpuScaleCfg.scale.toFixed(2)} ${activeBoostPkg}`
+        : `cmd game set --mode performance --downscale ${gpuScaleCfg.scale.toFixed(2)} ${activeBoostPkg}`,
     },
     {
-      step: '02. Freeze Background ART Dexopt Compiles (Zero Mid-Match Stutter)',
-      cmd: 'cmd package bg-dexopt-job --cancel',
+      step: `02. Touch Sample Rate (${touchOpt.label})`,
+      cmd:
+        touchRateTier === 'standard'
+          ? 'settings put system pointer_speed 0 && settings put secure long_press_timeout 400'
+          : `settings put system pointer_speed ${touchOpt.pointerSpeed} && settings put secure long_press_timeout 180 && settings put global window_animation_scale 0.0`,
     },
     {
-      step: '03. Disable Wi-Fi Power-Save (Ping Spike Eliminator)',
-      cmd: 'cmd wifi set-power-save-mode disabled && cmd content set-sync-automatically false',
+      step: '03. Thermal Guard & Wi-Fi Ping Spike Lock',
+      cmd: thermalGuard
+        ? `cmd package bg-dexopt-job --cancel && cmd content set-sync-automatically false && cmd wifi set-power-save-mode disabled && dumpsys deviceidle whitelist +${activeBoostPkg}`
+        : `cmd wifi set-power-save-mode disabled && dumpsys deviceidle whitelist +${activeBoostPkg}`,
     },
     {
-      step: '04. Whitelist Active Game & Trim Background Memory',
-      cmd: `dumpsys deviceidle whitelist +${activeBoostPkg} && am send-trim-memory ${activeBoostPkg} RUNNING_LOW`,
-    },
-    {
-      step: '05. Halve System Transition Animations (Instant Touch Response)',
-      cmd: 'settings put global window_animation_scale 0.5 && settings put global transition_animation_scale 0.5',
+      step: '04. Auto-Restore Stock Defaults on Exit',
+      cmd: 'settings put global window_animation_scale 1.0 && settings put system pointer_speed 0 && settings delete system peak_refresh_rate && cmd game mode standard',
     },
   ];
 
+  const cycleFpsExpander = () => {
+    const order: FpsExpanderTier[] = ['off', '40to60', '60to90', '90to120'];
+    const idx = order.indexOf(fpsExpanderTier);
+    onChangeFpsExpanderTier(order[(idx + 1) % order.length]);
+  };
+
+  const cycleTouchRate = () => {
+    const order: TouchRateTier[] = ['standard', '240hz', '360hz'];
+    const idx = order.indexOf(touchRateTier);
+    onChangeTouchRateTier(order[(idx + 1) % order.length]);
+  };
+
   return (
-    <div className="space-y-8">
-      {/* Status Banner */}
+    <div className="space-y-8 [perspective:1200px]">
+      {/* Live Feedback Toast */}
       {statusMessage && (
         <div
           role="status"
@@ -163,9 +284,628 @@ export function EngineOverview({
         </div>
       )}
 
-      {/* Hero Split: Engine Readiness & Live FPS + Frame-Pacing Telemetry */}
+      {/* SECTION 1: MASTER ENGINE + SESSION AUTO-RESET */}
+      <motion.section
+        initial={{ opacity: 0, y: 12, rotateX: 8 }}
+        animate={{ opacity: 1, y: 0, rotateX: 0 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        className={`relative overflow-hidden rounded-xl border p-5 backdrop-blur-xl transition-colors ${
+          diabloMode
+            ? 'border-[#FF2E4C]/70 bg-[#140C10]/95 shadow-[0_0_40px_rgba(255,46,76,0.2)]'
+            : engineActive
+              ? 'border-[#FF2E4C]/40 bg-[#111217]/95 shadow-[0_0_28px_rgba(255,46,76,0.1)]'
+              : 'border-white/[0.08] bg-[#111217]/90'
+        }`}
+      >
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div className="flex items-center gap-4">
+            <motion.div
+              animate={engineActive ? { y: [0, -4, 0] } : { y: 0 }}
+              transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+              className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-[#07070A]"
+            >
+              <CyberCore3D
+                size={62}
+                active={engineActive}
+                speedMultiplier={diabloMode ? 2.1 : 1.2}
+              />
+            </motion.div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="font-display text-lg font-bold tracking-tight text-zinc-100">
+                  JULIUS X ENGINE
+                </h2>
+                <span
+                  className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-bold ${
+                    engineActive
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-white/[0.06] text-zinc-400'
+                  }`}
+                >
+                  {engineActive ? 'ON' : 'OFF'}
+                </span>
+                {diabloMode && (
+                  <span className="rounded-md bg-[#FF2E4C]/20 px-2 py-0.5 font-mono text-[11px] font-bold text-[#FF2E4C]">
+                    DIABLO ACTIVE
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-zinc-400">
+                Swipe from the right FPS edge tab anytime for floating Game Space.{' '}
+                {autoResetOnClose ? 'Auto-resets all tweaks to stock when closed.' : 'Manual reset mode.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={playJuliusVoice}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/15 bg-[#0A0B0F] px-3.5 py-2 text-xs font-semibold text-zinc-200 whitespace-nowrap transition-colors hover:border-[#FF2E4C]/50 hover:text-white"
+            >
+              <Volume2 className="h-4 w-4 text-[#FF2E4C]" aria-hidden="true" />
+              <span>Test Sound</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleAutoResetOnClose}
+              aria-pressed={autoResetOnClose}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                autoResetOnClose
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                  : 'border-white/15 bg-[#0A0B0F] text-zinc-400'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Exit Reset: {autoResetOnClose ? 'ON' : 'OFF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onResetAllSession}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#0A0B0F] px-3 py-2 text-xs font-semibold text-zinc-300 whitespace-nowrap transition-colors hover:border-white/30 hover:text-white"
+            >
+              <span>Reset Now</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenFloatingDeck}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-semibold text-sky-300 whitespace-nowrap transition-colors hover:bg-sky-500/20"
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Floating Controls</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onLaunchFreeFire}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-[#07070A] whitespace-nowrap transition-colors hover:bg-emerald-400"
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Launch Free Fire</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onStartEngine}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap transition-colors ${
+                engineActive
+                  ? 'bg-zinc-100 text-[#07070A] hover:bg-white'
+                  : 'bg-[#FF2E4C] text-white hover:bg-[#FF4762]'
+              }`}
+            >
+              <Power className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{engineActive ? 'Turn Off' : 'Turn On'}</span>
+            </button>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* SECTION 2: FPS EXPANDER · TOUCH SAMPLE RATE · DIABLO · THERMAL · SMOOTH */}
+      <section aria-label="Performance and Safety Toggles" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base font-semibold text-zinc-100">
+              FPS Expander, Touch Rate &amp; Diablo Controls
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Every toggle genuinely controls sensitivity multipliers, frame pacing, and Android Shizuku commands.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenPluginsTab}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3.5 text-xs font-semibold text-sky-300 whitespace-nowrap transition-colors hover:bg-sky-500/20"
+          >
+            <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>AX Plugins ({activePluginsCount} ON)</span>
+          </button>
+        </div>
+
+        {/* Dedicated Tier Selectors: FPS Expander + Touch Sample Rate + Low-End GPU Scale */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {/* FPS Expander (40->60 / 60->90 / 90->120) */}
+          <div
+            className={`rounded-xl border p-4 backdrop-blur-xl transition-colors ${
+              fpsExpanderTier !== 'off'
+                ? 'border-emerald-500/45 bg-[#111217]/95'
+                : 'border-white/[0.08] bg-[#111217]/90'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Cute3DBadge
+                  active={fpsExpanderTier !== 'off'}
+                  tone="emerald"
+                  icon={
+                    <Gauge
+                      className={`h-5 w-5 ${fpsExpanderTier !== 'off' ? 'text-emerald-400' : 'text-zinc-400'}`}
+                      aria-hidden="true"
+                    />
+                  }
+                />
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-100">FPS Expander</h3>
+                  <p className="mt-0.5 text-xs text-zinc-400">{expanderCfg.description}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={cycleFpsExpander}
+                className={`rounded-md px-2.5 py-1 font-mono text-xs font-bold shrink-0 ${
+                  fpsExpanderTier !== 'off'
+                    ? 'bg-emerald-500 text-[#07070A]'
+                    : 'border border-white/10 bg-[#0A0B0F] text-zinc-500'
+                }`}
+              >
+                {expanderCfg.shortLabel}
+              </button>
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-4 gap-1.5 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-1">
+              {FPS_EXPANDER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.tier}
+                  type="button"
+                  onClick={() => onChangeFpsExpanderTier(opt.tier)}
+                  className={`min-h-[36px] rounded-md px-2 text-xs font-semibold transition-colors ${
+                    fpsExpanderTier === opt.tier
+                      ? opt.tier === 'off'
+                        ? 'bg-zinc-200 text-[#07070A]'
+                        : 'bg-emerald-500 text-[#07070A]'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {opt.shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Touch Sample Rate Boost */}
+          <div
+            className={`rounded-xl border p-4 backdrop-blur-xl transition-colors ${
+              touchRateTier !== 'standard'
+                ? 'border-sky-500/45 bg-[#111217]/95'
+                : 'border-white/[0.08] bg-[#111217]/90'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Cute3DBadge
+                  active={touchRateTier !== 'standard'}
+                  tone="sky"
+                  icon={
+                    <Zap
+                      className={`h-5 w-5 ${touchRateTier !== 'standard' ? 'text-sky-400' : 'text-zinc-400'}`}
+                      aria-hidden="true"
+                    />
+                  }
+                />
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-100">Touch Sample Rate Boost</h3>
+                  <p className="mt-0.5 text-xs text-zinc-400">{touchOpt.description}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={cycleTouchRate}
+                className={`rounded-md px-2.5 py-1 font-mono text-xs font-bold shrink-0 ${
+                  touchRateTier !== 'standard'
+                    ? 'bg-sky-500 text-[#07070A]'
+                    : 'border border-white/10 bg-[#0A0B0F] text-zinc-500'
+                }`}
+              >
+                {touchOpt.hz}Hz
+              </button>
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-1">
+              {TOUCH_RATE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.tier}
+                  type="button"
+                  onClick={() => onChangeTouchRateTier(opt.tier)}
+                  className={`min-h-[36px] rounded-md px-2 text-xs font-semibold transition-colors ${
+                    touchRateTier === opt.tier
+                      ? opt.tier === 'standard'
+                        ? 'bg-zinc-200 text-[#07070A]'
+                        : 'bg-sky-500 text-[#07070A]'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Low-End GPU Render Scale */}
+          <div
+            className={`rounded-xl border p-4 backdrop-blur-xl transition-colors ${
+              gpuScaleTier !== 'native'
+                ? 'border-amber-400/45 bg-[#111217]/95'
+                : 'border-white/[0.08] bg-[#111217]/90'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Cute3DBadge
+                  active={gpuScaleTier !== 'native'}
+                  tone="amber"
+                  icon={
+                    <Cpu
+                      className={`h-5 w-5 ${gpuScaleTier !== 'native' ? 'text-amber-400' : 'text-zinc-400'}`}
+                      aria-hidden="true"
+                    />
+                  }
+                />
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-100">GPU Render Scale</h3>
+                  <p className="mt-0.5 text-xs text-zinc-400">{gpuScaleCfg.description}</p>
+                </div>
+              </div>
+              <span className="rounded-md bg-amber-400/15 px-2.5 py-1 font-mono text-xs font-bold text-amber-300 shrink-0">
+                {gpuScaleCfg.shortLabel}
+              </span>
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-1">
+              {GPU_SCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.tier}
+                  type="button"
+                  onClick={() => onChangeGpuScaleTier(opt.tier)}
+                  className={`min-h-[36px] rounded-md px-2 text-xs font-semibold transition-colors ${
+                    gpuScaleTier === opt.tier
+                      ? opt.tier === 'native'
+                        ? 'bg-zinc-200 text-[#07070A]'
+                        : 'bg-amber-400 text-[#07070A]'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {opt.tier === 'ultra-light' ? '0.65x Low' : opt.shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Core Mode Cards: Diablo Mode · Thermal Guard · Ultra-Smooth Graphics */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[
+            {
+              id: 'diablo',
+              title: 'Diablo Mode',
+              subtitle: 'Arms 90→120 FPS, 360Hz Touch, 0.75x Scale & Thermal Guard',
+              active: diabloMode,
+              tone: 'crimson' as const,
+              icon: (
+                <Flame
+                  className={`h-5 w-5 ${diabloMode ? 'text-[#FF2E4C]' : 'text-zinc-400'}`}
+                  aria-hidden="true"
+                />
+              ),
+              onToggle: onToggleDiabloMode,
+            },
+            {
+              id: 'thermal',
+              title: 'Thermal Throttle Guard',
+              subtitle: 'Pauses background dexopt/sync to lower SoC temperature',
+              active: thermalGuard,
+              tone: 'sky' as const,
+              icon: (
+                <ThermometerSnowflake
+                  className={`h-5 w-5 ${thermalGuard ? 'text-sky-400' : 'text-zinc-400'}`}
+                  aria-hidden="true"
+                />
+              ),
+              onToggle: onToggleThermalGuard,
+            },
+            {
+              id: 'smooth',
+              title: 'Ultra-Smooth Graphics',
+              subtitle: '0.70x–0.75x GameManager render scale for stable frames',
+              active: smoothGraphics,
+              tone: 'amber' as const,
+              icon: (
+                <Sparkles
+                  className={`h-5 w-5 ${smoothGraphics ? 'text-amber-400' : 'text-zinc-400'}`}
+                  aria-hidden="true"
+                />
+              ),
+              onToggle: onToggleSmoothGraphics,
+            },
+          ].map((mod, idx) => (
+            <motion.button
+              key={mod.id}
+              type="button"
+              onClick={mod.onToggle}
+              aria-pressed={mod.active}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: idx * 0.04 }}
+              whileHover={{ y: -3 }}
+              className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors ${
+                mod.active
+                  ? mod.id === 'diablo'
+                    ? 'border-[#FF2E4C]/70 bg-[#1B0D12]/95 shadow-[0_10px_28px_rgba(255,46,76,0.18)]'
+                    : 'border-emerald-500/45 bg-[#111217]/95'
+                  : 'border-white/[0.08] bg-[#111217]/90 hover:border-white/20'
+              }`}
+            >
+              <div className="flex w-full items-start justify-between gap-3">
+                <Cute3DBadge active={mod.active} tone={mod.tone} icon={mod.icon} />
+                <span
+                  className={`rounded-md px-2.5 py-1 font-mono text-xs font-bold tracking-wide ${
+                    mod.active
+                      ? mod.id === 'diablo'
+                        ? 'bg-[#FF2E4C] text-white'
+                        : 'bg-emerald-500 text-[#07070A]'
+                      : 'border border-white/10 bg-[#0A0B0F] text-zinc-500'
+                  }`}
+                >
+                  {mod.active ? 'ON' : 'OFF'}
+                </span>
+              </div>
+
+              <div className="mt-4">
+                <div className="text-sm font-semibold text-zinc-100">{mod.title}</div>
+                <p className="mt-1 text-xs leading-relaxed text-zinc-400">{mod.subtitle}</p>
+              </div>
+            </motion.button>
+          ))}
+        </div>
+      </section>
+
+      {/* SECTION 3: SIMPLE AIM, BOT TARGET ZONE & HEAD-DRAG SETUP */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#111217]/95 p-5 backdrop-blur-xl">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div className="flex items-center gap-3.5">
+            <Cute3DBadge
+              active={macroConfig.level !== 'off'}
+              tone="crimson"
+              icon={<Target className="h-5 w-5 text-[#FF2E4C]" aria-hidden="true" />}
+            />
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-lg font-bold tracking-tight text-zinc-100">
+                  AI Target Zone &amp; Drag Setup
+                </h2>
+                <span
+                  className={`rounded px-2 py-0.5 font-mono text-[11px] font-bold ${
+                    macroConfig.level !== 'off'
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-white/[0.06] text-zinc-400'
+                  }`}
+                >
+                  {macroConfig.level !== 'off' ? 'ON' : 'OFF'}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Select Head, Neck, or Chest to auto-calibrate swipe lift &amp; Range Bot Assist without altering game files.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={onApplyLowEndZeroLagSetup}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-200 whitespace-nowrap transition-colors hover:bg-emerald-500/25"
+            >
+              <Zap className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              <span>Low-End Zero-Lag + PC Head</span>
+            </button>
+            <button
+              type="button"
+              onClick={onApplyPocoM7Setup}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#FF2E4C] px-5 py-2.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#FF4762]"
+            >
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
+              <span>1-Click POCO M7 Pro</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {/* Step 1: Bot Target Zone */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-zinc-200">1. Bot Target Zone</span>
+              <span className="font-mono text-[11px] uppercase text-[#FF2E4C]">
+                {BOT_ZONE_PROFILES[botTargetZone].label}
+              </span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+              {(['head', 'neck', 'chest'] as BotTargetZone[]).map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  onClick={() => onChangeBotTargetZone(z)}
+                  className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold uppercase transition-colors ${
+                    botTargetZone === z
+                      ? 'bg-[#FF2E4C] text-white'
+                      : 'bg-[#16181F] text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {z}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Step 2: Gun Mode */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-3.5">
+            <div className="text-xs font-semibold text-zinc-200">2. Gun Style</div>
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onChangeWeaponType('one-tap')}
+                className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                  weaponType === 'one-tap'
+                    ? 'bg-[#FF2E4C] text-white'
+                    : 'bg-[#16181F] text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                One-Tap
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeWeaponType('smg-spray')}
+                className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                  weaponType === 'smg-spray'
+                    ? 'bg-emerald-500 text-[#07070A]'
+                    : 'bg-[#16181F] text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                SMG Spray
+              </button>
+            </div>
+          </div>
+
+          {/* Step 3: AI Trigger Strength */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-zinc-200">3. AI Trigger Assist</span>
+              <span className="font-mono text-[11px] text-[#FF2E4C] tabular-nums">
+                {macroConfig.level === 'off'
+                  ? 'OFF'
+                  : `${macroConfig.speedMs}ms · ${macroConfig.liftPx}px`}
+              </span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+              {(['off', 'pro', 'max'] as MacroLevel[]).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => onChangeMacroLevel(lvl)}
+                  className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold uppercase transition-colors ${
+                    macroConfig.level === lvl
+                      ? lvl === 'off'
+                        ? 'bg-zinc-200 text-[#07070A]'
+                        : 'bg-[#FF2E4C] text-white'
+                      : 'bg-[#16181F] text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {lvl === 'off' ? 'Off' : lvl === 'pro' ? 'Pro' : 'Max'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Step 4: Drag Curve */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-3.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-zinc-200">
+              <span>4. Drag Lift Curve</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeMacroConfig({ ...macroConfig, jHook: !macroConfig.jHook })
+                }
+                className={`rounded px-2 py-0.5 font-mono text-[11px] ${
+                  macroConfig.jHook
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-[#16181F] text-zinc-400'
+                }`}
+              >
+                {macroConfig.jHook ? 'J-Hook ON' : 'Straight'}
+              </button>
+            </div>
+            <div className="mt-2.5 flex items-center gap-3">
+              <input
+                type="range"
+                min={110}
+                max={340}
+                step={5}
+                value={macroConfig.liftPx}
+                onChange={(e) =>
+                  onChangeMacroConfig({ ...macroConfig, liftPx: Number(e.target.value) })
+                }
+                aria-label="Macro upward drag lift distance"
+                className="h-2 flex-1 cursor-pointer appearance-none rounded-lg bg-[#16181F] accent-[#FF2E4C]"
+              />
+              <span className="font-mono text-xs text-zinc-300 tabular-nums shrink-0">
+                {macroConfig.liftPx}px
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Drag Coach + Clarity Strip */}
+        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-white/[0.08] pt-4 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-8">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-zinc-100">Adaptive AI Coach:</span>
+              <span className="font-mono text-[#FF2E4C]">{coachDiagnosis.headline}</span>
+              <span className="font-mono text-[11px] text-emerald-400">
+                · {coachDiagnosis.confidencePct}% Confidence
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              {coachDiagnosis.reason} {coachDiagnosis.actionTaken}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 lg:col-span-4">
+            <button
+              type="button"
+              onClick={() => onRecordShot('body', -34)}
+              className="min-h-[36px] rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-300 whitespace-nowrap hover:bg-amber-500/20"
+            >
+              Log Body Hit
+            </button>
+            <button
+              type="button"
+              onClick={onToggleAutoCoach}
+              className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
+                autoCoachEnabled
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                  : 'border-white/10 bg-[#0A0B0F] text-zinc-400'
+              }`}
+            >
+              Coach: {autoCoachEnabled ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleDisplayClarity}
+              className={`min-h-[36px] rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
+                displayClarityEnabled
+                  ? 'border-white/30 bg-zinc-100 text-[#07070A]'
+                  : 'border-white/10 bg-[#0A0B0F] text-zinc-400'
+              }`}
+            >
+              Clarity: {displayClarityEnabled ? 'ON' : 'OFF'}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 4: PERMISSIONS + LIVE FPS / THERMAL OSCILLOSCOPE */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
-        {/* Left: Shizuku & Permission Controller */}
         <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111217]/90 backdrop-blur-xl p-6 lg:col-span-7">
           <div>
             <div className="flex items-center gap-4">
@@ -176,17 +916,17 @@ export function EngineOverview({
                 className="h-12 w-12 rounded-xl border border-white/10 object-cover shrink-0"
               />
               <div>
-                <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-100 sm:text-3xl [text-wrap:balance]">
-                  JULIUS X Zero-Lag Game Space
+                <h1 className="font-display text-xl font-bold tracking-tight text-zinc-100 sm:text-2xl [text-wrap:balance]">
+                  Universal Device Engine &amp; Permissions
                 </h1>
-                <p className="mt-1 text-sm text-zinc-400">
-                  Frame-pacing isolation, ART compile freeze, ping-spike guard, and floating precision HUD.
+                <p className="mt-1 text-xs text-zinc-400">
+                  Works safely on any Android phone without root. Toggle each permission ON/OFF clearly.
                 </p>
               </div>
             </div>
 
             {/* Shizuku Status Block */}
-            <div className="mt-6 flex flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-4 sm:flex-row sm:items-center">
+            <div className="mt-5 flex flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-4 sm:flex-row sm:items-center">
               <div className="flex items-start gap-3">
                 {shizukuConnected ? (
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
@@ -199,140 +939,124 @@ export function EngineOverview({
                       shizukuConnected ? 'text-emerald-400' : 'text-[#FF2E4C]'
                     }`}
                   >
-                    {shizukuConnected
-                      ? 'SHIZUKU ENGINE: CONNECTED (MAX BOOST)'
-                      : 'SHIZUKU ENGINE: NOT CONNECTED'}
+                    {shizukuConnected ? 'SHIZUKU BINDER: ON' : 'SHIZUKU BINDER: OFF'}
                   </p>
                   <p className="mt-1 text-xs text-zinc-400">
                     {shizukuConnected
-                      ? 'Binder alive. Authorized for game mode, ART freeze, Wi-Fi lock, and RAM trim.'
-                      : 'Authorize Shizuku permission to execute privileged lag-elimination commands.'}
+                      ? 'Ready to apply FPS Expander, Touch Sample Rate, Thermal Guard & AX plugins.'
+                      : 'Connect Shizuku to run privileged non-root game optimizations.'}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onToggleShizuku}
-                className="min-h-[44px] rounded-lg border border-white/15 bg-[#16181F] px-4 py-2 text-xs font-semibold text-zinc-100 whitespace-nowrap shrink-0 transition-colors hover:border-white/30"
+                className="min-h-[42px] rounded-lg border border-white/15 bg-[#16181F] px-4 py-2 text-xs font-semibold text-zinc-100 whitespace-nowrap shrink-0 transition-colors hover:border-white/30"
               >
-                {shizukuConnected ? 'Disconnect Binder' : 'Connect Shizuku'}
+                {shizukuConnected ? 'Disconnect' : 'Connect'}
               </button>
             </div>
 
-            {/* Android Permissions + Zero-Lag Isolation Toggle */}
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={onToggleOverlayPermission}
-                className="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0A0B0F] px-4 py-3 text-left transition-colors hover:border-white/20"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-zinc-200 truncate">Overlay Window</p>
-                  <p className="font-mono text-[11px] text-zinc-500 truncate">ALERT_WINDOW</p>
-                </div>
-                <span
-                  className={`font-mono text-xs font-semibold shrink-0 ${
-                    overlayPermission ? 'text-emerald-400' : 'text-[#FF2E4C]'
+            {/* Android Permissions + Frame Isolation */}
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                {
+                  label: 'Overlay Window',
+                  sub: 'ALERT_WINDOW',
+                  on: overlayPermission,
+                  toggle: onToggleOverlayPermission,
+                },
+                {
+                  label: 'Usage Stats',
+                  sub: 'USAGE_STATS',
+                  on: usageAccessPermission,
+                  toggle: onToggleUsageAccessPermission,
+                },
+                {
+                  label: 'Macro Service',
+                  sub: 'Accessibility',
+                  on: macroPermission,
+                  toggle: onToggleMacroPermission,
+                },
+                {
+                  label: 'Frame Guard',
+                  sub: 'Jitter Control',
+                  on: zeroLagIsolation,
+                  toggle: onToggleZeroLagIsolation,
+                },
+              ].map((perm) => (
+                <button
+                  key={perm.label}
+                  type="button"
+                  onClick={perm.toggle}
+                  className={`flex min-h-[52px] items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                    perm.on
+                      ? 'border-emerald-500/35 bg-emerald-500/[0.06]'
+                      : 'border-white/[0.08] bg-[#0A0B0F] hover:border-white/20'
                   }`}
                 >
-                  {overlayPermission ? 'On' : 'Off'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleUsageAccessPermission}
-                className="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0A0B0F] px-4 py-3 text-left transition-colors hover:border-white/20"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-zinc-200 truncate">Usage Stats</p>
-                  <p className="font-mono text-[11px] text-zinc-500 truncate">USAGE_STATS</p>
-                </div>
-                <span
-                  className={`font-mono text-xs font-semibold shrink-0 ${
-                    usageAccessPermission ? 'text-emerald-400' : 'text-[#FF2E4C]'
-                  }`}
-                >
-                  {usageAccessPermission ? 'On' : 'Off'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleZeroLagIsolation}
-                className={`flex min-h-[52px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
-                  zeroLagIsolation
-                    ? 'border-[#FF2E4C]/40 bg-[#FF2E4C]/10'
-                    : 'border-white/[0.08] bg-[#0A0B0F] hover:border-white/20'
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-zinc-100 truncate">Frame Isolation</p>
-                  <p className="font-mono text-[11px] text-zinc-400 truncate">Jitter Guard</p>
-                </div>
-                <span
-                  className={`font-mono text-xs font-semibold shrink-0 ${
-                    zeroLagIsolation ? 'text-[#FF2E4C]' : 'text-zinc-500'
-                  }`}
-                >
-                  {zeroLagIsolation ? 'Active' : 'Off'}
-                </span>
-              </button>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-zinc-200 truncate">{perm.label}</p>
+                    <p className="font-mono text-[11px] text-zinc-500 truncate">{perm.sub}</p>
+                  </div>
+                  <span
+                    className={`font-mono text-xs font-bold shrink-0 ${
+                      perm.on ? 'text-emerald-400' : 'text-zinc-500'
+                    }`}
+                  >
+                    {perm.on ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Primary Actions */}
           <div className="mt-6 flex flex-wrap items-center gap-3 pt-4 border-t border-white/[0.08]">
             <button
               type="button"
-              onClick={onStartEngine}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-zinc-100 px-5 py-2.5 text-sm font-semibold text-[#07070A] whitespace-nowrap transition-colors hover:bg-white"
-            >
-              <Zap className="h-4 w-4" aria-hidden="true" />
-              <span>{engineActive ? 'Restart Foreground Service' : 'Start JULIUS X Engine'}</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => onRunBoost(activeBoostPkg)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#FF2E4C] px-4 py-2.5 text-sm font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#FF4762]"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-[#07070A] whitespace-nowrap transition-colors hover:bg-white"
             >
-              <Cpu className="h-4 w-4" aria-hidden="true" />
-              <span>Run Deep Zero-Lag Boost</span>
+              <Cpu className="h-4 w-4 text-[#FF2E4C]" aria-hidden="true" />
+              <span>Run Safe Boost</span>
             </button>
 
             <button
               type="button"
               onClick={handleDirectDownloadZip}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0A0B0F] px-4 py-2.5 text-sm font-semibold text-zinc-100 whitespace-nowrap transition-colors hover:border-[#FF2E4C]/60"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0A0B0F] px-4 py-2 text-xs font-semibold text-zinc-100 whitespace-nowrap transition-colors hover:border-[#FF2E4C]/60"
             >
               <Download className="h-4 w-4 text-[#FF2E4C]" aria-hidden="true" />
-              <span>{zipDownloaded ? 'ZIP Downloaded' : 'Download APK Project (.zip)'}</span>
+              <span>{zipDownloaded ? 'ZIP Downloaded' : 'Download Android ZIP'}</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenSourceTab}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0A0B0F] px-4 py-2.5 text-sm font-semibold text-zinc-300 whitespace-nowrap transition-colors hover:border-white/30 hover:text-zinc-100"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0A0B0F] px-4 py-2 text-xs font-semibold text-zinc-300 whitespace-nowrap transition-colors hover:border-white/30 hover:text-zinc-100"
             >
               <Code2 className="h-4 w-4" aria-hidden="true" />
-              <span>Android Source</span>
+              <span>View Android Source</span>
             </button>
           </div>
         </div>
 
-        {/* Right: Real-Time FPS, 1% Low FPS & Frame-Pacing Jitter Oscilloscope */}
+        {/* Right: Real-Time FPS & Thermal Monitor */}
         <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#111217]/90 backdrop-blur-xl p-6 lg:col-span-5">
           <div>
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-[#FF2E4C]" aria-hidden="true" />
                 <h2 className="font-display text-base font-semibold text-zinc-100">
-                  Frame-Pacing Oscilloscope
+                  Live Frame &amp; Thermal Monitor
                 </h2>
               </div>
-              <span className="font-mono text-xs text-zinc-400">
-                {engineActive ? 'Sampling Active' : 'Standby'}
+              <span
+                className={`font-mono text-xs font-semibold ${
+                  engineActive ? 'text-emerald-400' : 'text-zinc-500'
+                }`}
+              >
+                {engineActive ? 'ACTIVE' : 'STANDBY'}
               </span>
             </div>
 
@@ -341,17 +1065,18 @@ export function EngineOverview({
                 <span className="font-mono text-5xl font-semibold tracking-tight text-zinc-100 tabular-nums">
                   {telemetry.fps}
                 </span>
-                <span className="ml-2 font-mono text-sm font-medium text-[#FF2E4C]">FPS</span>
+                <span className="ml-2 font-mono text-sm font-medium text-[#FF2E4C]">
+                  FPS {telemetry.targetFpsCap ? `(${telemetry.expanderLabel})` : ''}
+                </span>
               </div>
               <div className="text-right font-mono text-xs text-zinc-300 tabular-nums">
                 <div>1% Low: {telemetry.onePercentLowFps} FPS</div>
-                <div className="mt-1 text-zinc-400">
-                  Jitter: {telemetry.jitterMs} ms · Spikes: {telemetry.stutterSpikes}
+                <div className="mt-1 text-sky-400">
+                  Touch: {telemetry.touchPollingHz}Hz · Jitter {telemetry.jitterMs} ms
                 </div>
               </div>
             </div>
 
-            {/* Live SVG Frame History Sparkline */}
             <div className="mt-5 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-3">
               <svg
                 viewBox="0 0 320 72"
@@ -371,38 +1096,44 @@ export function EngineOverview({
               </svg>
               <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-zinc-400 tabular-nums">
                 <span>Frame Time: {telemetry.frameTimeMs} ms</span>
-                <span>{zeroLagIsolation ? 'Frame Pacing Locked' : 'Standard Pacing'}</span>
+                <span>{thermalGuard ? 'Thermal Guard: ON' : 'Thermal Guard: OFF'}</span>
               </div>
             </div>
           </div>
 
-          {/* Health Stats Strip */}
-          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-white/[0.08] pt-4 font-mono tabular-nums">
+          <div className="mt-6 grid grid-cols-4 gap-3 border-t border-white/[0.08] pt-4 font-mono tabular-nums">
+            <div>
+              <div className="text-[11px] text-zinc-400">Device Tier</div>
+              <div className="mt-0.5 text-sm font-semibold text-amber-300">
+                {telemetry.deviceTierLabel} · {telemetry.deviceRamGb}GB
+              </div>
+            </div>
             <div>
               <div className="text-[11px] text-zinc-400">Free RAM</div>
-              <div className="mt-0.5 text-base font-semibold text-zinc-100">
+              <div className="mt-0.5 text-sm font-semibold text-zinc-100">
                 {telemetry.freeRamPct}%
               </div>
             </div>
             <div>
               <div className="text-[11px] text-zinc-400">Thermal</div>
-              <div className="mt-0.5 text-base font-semibold text-zinc-100">
+              <div className={`mt-0.5 text-sm font-semibold ${thermalGuard ? 'text-sky-400' : 'text-zinc-100'}`}>
                 {telemetry.tempCelsius}°C
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-zinc-400">Battery</div>
-              <div className="mt-0.5 text-base font-semibold text-zinc-100">
+              <div className="text-[11px] text-zinc-400">Scale / Bat</div>
+              <div className="mt-0.5 text-sm font-semibold text-zinc-100">
+                {telemetry.gpuScaleLabel} ·{' '}
                 {telemetry.batteryLevelPct !== null
-                  ? `${telemetry.batteryLevelPct}%${telemetry.isCharging ? ' +' : ''}`
-                  : 'AC / Sim'}
+                  ? `${telemetry.batteryLevelPct}%`
+                  : 'AC'}
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Detected Games + Add Package */}
+      {/* SECTION 5: DETECTED GAMES + SAFE SHELL PIPELINE */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-xl border border-white/[0.08] bg-[#111217]/90 backdrop-blur-xl p-6 lg:col-span-7">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -411,7 +1142,7 @@ export function EngineOverview({
                 Detected Games ({games.length})
               </h2>
               <p className="mt-0.5 text-xs text-zinc-400">
-                Packages matching Android CATEGORY_GAME monitored by JuliusAutoDetectService.
+                Installed game packages monitored automatically when launched.
               </p>
             </div>
 
@@ -471,7 +1202,7 @@ export function EngineOverview({
                           : 'border-white/10 bg-[#0A0B0F] text-zinc-400 hover:text-zinc-200'
                       }`}
                     >
-                      {game.autoBoost ? 'Auto-Boost On' : 'Auto-Boost Off'}
+                      {game.autoBoost ? 'Auto: ON' : 'Auto: OFF'}
                     </button>
 
                     <button
@@ -480,7 +1211,7 @@ export function EngineOverview({
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-[#07070A] whitespace-nowrap transition-colors hover:bg-[#FF2E4C] hover:text-white"
                     >
                       <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Test HUD</span>
+                      <span>Launch Game</span>
                     </button>
 
                     <button
@@ -497,13 +1228,12 @@ export function EngineOverview({
             </div>
           )}
 
-          {/* Add Custom Android Package */}
           <form onSubmit={handleAddSubmit} className="mt-5 grid grid-cols-1 gap-3 border-t border-white/[0.08] pt-5 sm:grid-cols-12">
             <input
               type="text"
               value={newPackage}
               onChange={(e) => setNewPackage(e.target.value)}
-              placeholder="Package ID (e.g. com.riotgames.league.wildrift)"
+              placeholder="Package ID (e.g. com.dts.freefiremax)"
               aria-label="Android game package name"
               className="min-h-[42px] rounded-lg border border-white/[0.08] bg-[#0A0B0F] px-3 text-xs font-mono text-zinc-100 placeholder:text-zinc-500 focus:border-[#FF2E4C] focus:outline-none sm:col-span-6"
             />
@@ -525,13 +1255,13 @@ export function EngineOverview({
           </form>
         </div>
 
-        {/* Right: Shizuku Deep Zero-Lag Shell Pipeline */}
+        {/* Safe Shell Pipeline */}
         <div className="rounded-xl border border-white/[0.08] bg-[#111217]/90 backdrop-blur-xl p-6 lg:col-span-5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <Terminal className="h-4 w-4 text-[#FF2E4C]" aria-hidden="true" />
               <h2 className="font-display text-lg font-semibold text-zinc-100">
-                Deep Zero-Lag Shell Pipeline
+                Safe Shizuku Shell Pipeline
               </h2>
             </div>
             {lastBoostInfo && (
@@ -541,7 +1271,7 @@ export function EngineOverview({
             )}
           </div>
           <p className="mt-1 text-xs text-zinc-400">
-            5-stage Shizuku system shell sequence targeting frame drops, ART stutters, and ping spikes.
+            Active commands update dynamically with your FPS Expander, Touch Rate, Thermal Guard &amp; Exit Reset settings.
           </p>
 
           <div className="mt-5 space-y-3">
@@ -564,10 +1294,10 @@ export function EngineOverview({
       <section className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#111217]/90 p-5 backdrop-blur-xl sm:flex-row sm:items-center">
         <div>
           <h2 className="font-display text-base font-semibold text-zinc-100">
-            JULIUS X Creator Updates &amp; Sensitivity Drops
+            JULIUS X Updates &amp; AX Plugin Packs
           </h2>
           <p className="mt-0.5 text-xs text-zinc-400">
-            Follow <span className="font-mono text-zinc-200">@julius_primee</span> on Instagram for new DPI configs, Game Space builds, and zero-lag presets.
+            Follow <span className="font-mono text-zinc-200">@julius_primee</span> on Instagram for new DPI configs and AX presets.
           </p>
         </div>
 
