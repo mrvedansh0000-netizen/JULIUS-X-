@@ -21,7 +21,7 @@ interface SensitivityLabProps {
   onChangeWeaponType: (w: WeaponAimType) => void;
   touchRateTier: TouchRateTier;
   onChangeTouchRateTier: (tier: TouchRateTier) => void;
-  onApplyPocoM7Setup: () => void;
+  onApplyPrimeProSetup: () => void;
   onApplyWeaponClassPreset?: (preset: WeaponClassPreset) => void;
   savedPresets: SavedSensitivityPreset[];
   onSavePreset: (name: string) => void;
@@ -44,7 +44,7 @@ export function SensitivityLab({
   onChangeWeaponType,
   touchRateTier,
   onChangeTouchRateTier,
-  onApplyPocoM7Setup,
+  onApplyPrimeProSetup,
   onApplyWeaponClassPreset,
   savedPresets,
   onSavePreset,
@@ -108,15 +108,15 @@ export function SensitivityLab({
             </div>
             <button
               type="button"
-              onClick={onApplyPocoM7Setup}
+              onClick={onApplyPrimeProSetup}
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#FF2E4C] px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap transition-colors hover:bg-[#FF4762]"
             >
               <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>POCO M7 1-Click</span>
+              <span>Prime Pro 1-Click</span>
             </button>
           </div>
           <p className="mt-1 text-sm text-zinc-400">
-            Calibrate display DPI, Touch Sample Rate multiplier, One-Tap vs SMG curve, and drag speed.
+            Calibrate display DPI, Touch Sample Rate multiplier, All-Gun Hybrid curve, and drag speed.
           </p>
 
           {/* DPI Slider */}
@@ -204,31 +204,42 @@ export function SensitivityLab({
             </div>
           </div>
 
-          {/* Weapon Style Switcher: One-Tap vs SMG Spray */}
+          {/* Weapon Style Switcher: Merged All-Gun Hybrid + Optional Fine Modes */}
           <div className="mt-5">
-            <div className="text-xs font-medium text-zinc-300">Weapon Tuning (Free Fire)</div>
-            <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-1">
+            <div className="text-xs font-medium text-zinc-300">Weapon Tuning (Free Fire · Merged Hybrid)</div>
+            <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0A0B0F] p-1">
+              <button
+                type="button"
+                onClick={() => onChangeWeaponType('hybrid')}
+                className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                  weaponType === 'hybrid'
+                    ? 'bg-gradient-to-r from-[#FF2E4C] to-emerald-500 text-white'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                All-Gun Hybrid
+              </button>
               <button
                 type="button"
                 onClick={() => onChangeWeaponType('one-tap')}
-                className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors ${
+                className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors ${
                   weaponType === 'one-tap'
                     ? 'bg-[#FF2E4C] text-white'
                     : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
-                One-Tap Head (1.06x)
+                One-Tap
               </button>
               <button
                 type="button"
                 onClick={() => onChangeWeaponType('smg-spray')}
-                className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors ${
+                className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors ${
                   weaponType === 'smg-spray'
                     ? 'bg-emerald-500 text-[#07070A]'
                     : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
-                SMG Spray (0.95x)
+                SMG Spray
               </button>
             </div>
             {onApplyWeaponClassPreset && (
@@ -289,9 +300,11 @@ export function SensitivityLab({
               </button>
             </div>
             <p className="mt-2 text-xs text-zinc-400">
-              {weaponType === 'one-tap'
-                ? 'One-Tap tuned: extra vertical drag lift for Desert Eagle / Woodpecker / M1887 chest-to-head flicks.'
-                : 'SMG Spray tuned: controlled recoil dampening for MP40 / UMP / MAC10 head-level burst tracking.'}
+              {weaponType === 'hybrid'
+                ? 'All-Gun Hybrid active: merges 1-Tap shotgun/Deagle chest-break flicks + smooth SMG/AR spray recoil lock in one curve.'
+                : weaponType === 'one-tap'
+                  ? 'One-Tap tuned: extra vertical drag lift for Desert Eagle / Woodpecker / M1887 chest-to-head flicks.'
+                  : 'SMG Spray tuned: controlled recoil dampening for MP40 / UMP / MAC10 head-level burst tracking.'}
             </p>
           </div>
 

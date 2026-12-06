@@ -22,6 +22,10 @@ object ShizukuBooster {
     var lastPingMs: Int = 24
         private set
 
+    @Volatile
+    var lastGameFps: Int? = null
+        private set
+
     fun getMaxSupportedRefreshRate(context: Context): Float {
         return try {
             val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -71,6 +75,48 @@ object ShizukuBooster {
         t.start()
     }
 
+    fun pollRealGameFpsAsync(gamePackage: String) {
+        if (!isShizukuReady()) {
+            lastGameFps = null
+            return
+        }
+        val t = Thread {
+            val out = runCommandWithOutput("dumpsys gfxinfo $gamePackage framestats")
+            val parsed = parseRealFpsFromGfxInfo(out)
+            if (parsed != null) {
+                lastGameFps = parsed
+            }
+        }
+        t.isDaemon = true
+        t.start()
+    }
+
+    private fun parseRealFpsFromGfxInfo(output: String): Int? {
+        if (output.isBlank()) return null
+        val vsyncTimestamps = mutableListOf<Long>()
+        var inProfile = false
+        for (line in output.lineSequence()) {
+            val trim = line.trim()
+            if (trim.startsWith("---PROFILEDATA---")) {
+                inProfile = !inProfile
+                continue
+            }
+            if (inProfile && trim.isNotEmpty() && trim[0].isDigit()) {
+                val cols = trim.split(',')
+                if (cols.size > 2) {
+                    val ts = cols[1].toLongOrNull() ?: 0L
+                    if (ts > 1_000_000_000L) {
+                        vsyncTimestamps.add(ts)
+                    }
+                }
+            }
+        }
+        if (vsyncTimestamps.size < 4) return null
+        val latest = vsyncTimestamps.maxOrNull() ?: return null
+        val within1Sec = vsyncTimestamps.count { (latest - it) in 0L..1_000_000_000L }
+        return if (within1Sec in 5..144) within1Sec else null
+    }
+
     fun applyPingGuard(gamePackage: String) {
         runCommand("cmd wifi set-power-save-mode disabled")
         runCommand("cmd content set-sync-automatically false")
@@ -86,8 +132,17 @@ object ShizukuBooster {
     }
 
     fun applyGpuScale(gamePackage: String, scale: Float, fpsCap: Int = 60) {
-        val cleanScale = scale.coerceIn(0.55f, 1.0f)
+        val cleanScale = scale.coerceIn(0.50f, 1.0f)
         runCommand("cmd game set --mode performance --fps $fpsCap --downscale $cleanScale $gamePackage")
+    }
+
+    fun applySpoof144Profile(context: Context, gamePackage: String, profile: String) {
+        if (profile == "OFF") {
+            applyFpsExpander("OFF", gamePackage, context)
+            return
+        }
+        applyFpsExpander("SPOOF144", gamePackage, context)
+        applyPingGuard(gamePackage)
     }
 
     fun applyFpsExpander(tier: String, gamePackage: String, context: Context? = null) {
@@ -111,6 +166,12 @@ object ShizukuBooster {
                 runCommand("settings put system peak_refresh_rate $safeHz")
                 runCommand("settings put system min_refresh_rate $safeHz")
                 runCommand("cmd game set --mode performance --fps ${safeHz.toInt()} --downscale $scale $gamePackage")
+            }
+            "SPOOF144" -> {
+                val displayCap = 144.0f.coerceAtMost(maxHz)
+                runCommand("settings put system peak_refresh_rate $displayCap")
+                runCommand("settings put system min_refresh_rate $displayCap")
+                runCommand("cmd game set --mode performance --fps 144 --downscale $scale $gamePackage")
             }
             else -> {
                 runCommand("settings delete system peak_refresh_rate")
@@ -145,7 +206,8 @@ object ShizukuBooster {
 
     fun applyDiabloMode(context: Context, gamePackage: String) {
         applyThermalGuard(true)
-        applyFpsExpander("90TO120", gamePackage, context)
+        applyGpuScale(gamePackage, 0.50f, 144)
+        applyFpsExpander("SPOOF144", gamePackage, context)
         applyTouchRateBoost("360HZ")
         boostGameAndKillLag(context, gamePackage)
         setGameDnd(true)
@@ -153,13 +215,13 @@ object ShizukuBooster {
 
     fun applyZeroLagLowEndFullBoost(context: Context, gamePackage: String) {
         applyThermalGuard(true)
-        applyGpuScale(gamePackage, 0.65f, 60)
+        applyGpuScale(gamePackage, 0.50f, 60)
         applyFpsExpander(EnginePrefs.getFpsExpanderTier(context), gamePackage, context)
         applyTouchRateBoost("360HZ")
         boostGameAndKillLag(context, gamePackage)
         setGameDnd(true)
         applyDisplayClarityBoost(true)
-        val plugin = AxPluginManager.loadPlugins(context).firstOrNull { it.id == "ax-zero-lag-pc-head" }
+        val plugin = AxPluginManager.loadPlugins(context).firstOrNull { it.id == "ax-julius-prime-all-in-one" }
         if (plugin != null && plugin.enabled) {
             executeSafeAxCommands(plugin.commands)
         }
@@ -224,7 +286,26 @@ object ShizukuBooster {
         }
     }
 
-    fun applyPocoM7FullBoost(context: Context, gamePackage: String) {
+    private fun runCommandWithOutput(cmd: String): String {
+        if (!isShizukuReady()) return ""
+        return try {
+            val method = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            )
+            method.isAccessible = true
+            val process = method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+            val text = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            text
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun applyPrimeProFullBoost(context: Context, gamePackage: String) {
         applyPerformanceMode(context, gamePackage, EnginePrefs.getPerfMode(context))
         applyThermalGuard(EnginePrefs.isThermalGuardEnabled(context))
         applyFpsExpander(EnginePrefs.getFpsExpanderTier(context), gamePackage, context)
@@ -285,7 +366,6 @@ object ShizukuBooster {
         runCommand("settings put global transition_animation_scale 0.5")
         runCommand("settings put global animator_duration_scale 0.5")
         runCommand("am send-trim-memory $gamePackage RUNNING_LOW")
-        runCommand("am kill-all")
     }
 
     fun getDeviceHealthStats(context: Context): String {

@@ -32,11 +32,15 @@ object SensitivityGenerator {
     fun generateBestSensitivity(
         densityDpi: Int,
         mode: AimMode = AimMode.HEAD_DRAG,
-        weaponStyle: String = "ONE_TAP",
+        weaponStyle: String = "HYBRID",
         touchBoostTier: String = "OFF"
     ): SensitivityProfile {
         val baseFactor = if (densityDpi > 420) 0.92f else 1.05f
-        val weaponFactor = if (weaponStyle == "ONE_TAP") 1.06f else 0.95f
+        val weaponFactor = when (weaponStyle) {
+            "ONE_TAP" -> 1.06f
+            "HYBRID" -> 1.02f
+            else -> 0.95f
+        }
         val touchMul = when (touchBoostTier) {
             "360HZ" -> 1.15f
             "240HZ" -> 1.08f
@@ -46,7 +50,11 @@ object SensitivityGenerator {
         return when (mode) {
             AimMode.HEAD_DRAG -> {
                 val dragMultiplier = 1.18f * weaponFactor
-                val scopePrecision = if (weaponStyle == "ONE_TAP") 0.92f else 0.98f
+                val scopePrecision = when (weaponStyle) {
+                    "ONE_TAP" -> 0.92f
+                    "HYBRID" -> 0.96f
+                    else -> 0.98f
+                }
                 SensitivityProfile(
                     general = (165 * baseFactor * dragMultiplier * touchMul).toInt().coerceIn(50, 200),
                     redDot = (140 * baseFactor * dragMultiplier * touchMul).toInt().coerceIn(40, 200),

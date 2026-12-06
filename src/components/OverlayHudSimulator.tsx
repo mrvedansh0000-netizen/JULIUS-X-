@@ -9,10 +9,12 @@ import {
   EyeOff,
   Flame,
   Instagram,
+  Layers,
   Move,
   RotateCcw,
   Sliders,
   Target,
+  Wifi,
   Zap,
 } from 'lucide-react';
 import {
@@ -24,7 +26,9 @@ import {
   GpuScaleTier,
   MacroConfig,
   MacroLevel,
-  POCO_M7_PRESET,
+  MultiComboNode,
+  PRIME_PRO_PRESET,
+  SpoofDeviceProfile,
   TouchRateTier,
   WeaponAimType,
   generateBestSensitivity,
@@ -56,7 +60,7 @@ interface OverlayHudSimulatorProps {
   onApplyCoachFix?: () => void;
   displayClarityEnabled?: boolean;
   onToggleDisplayClarity?: () => void;
-  onApplyPocoM7Setup?: () => void;
+  onApplyPrimeProSetup?: () => void;
   onApplyLowEndZeroLagSetup?: () => void;
   fpsExpanderTier: FpsExpanderTier;
   onChangeFpsExpanderTier: (tier: FpsExpanderTier) => void;
@@ -64,6 +68,8 @@ interface OverlayHudSimulatorProps {
   onChangeTouchRateTier: (tier: TouchRateTier) => void;
   gpuScaleTier: GpuScaleTier;
   onChangeGpuScaleTier: (tier: GpuScaleTier) => void;
+  spoofProfile?: SpoofDeviceProfile;
+  onChangeSpoofProfile?: (profile: SpoofDeviceProfile) => void;
   botTargetZone: BotTargetZone;
   onChangeBotTargetZone: (zone: BotTargetZone) => void;
   thermalGuard: boolean;
@@ -74,6 +80,12 @@ interface OverlayHudSimulatorProps {
   onChangeBrightnessPct: (val: number) => void;
   dndEnabled: boolean;
   onToggleDnd: () => void;
+  multiComboEnabled: boolean;
+  onToggleMultiCombo: () => void;
+  multiComboDelayMs: number;
+  onChangeMultiComboDelayMs: (ms: number) => void;
+  multiComboNodes: MultiComboNode[];
+  onUpdateMultiComboNodes: (nodes: MultiComboNode[]) => void;
   drawerOpen: boolean;
   onChangeDrawerOpen: (open: boolean) => void;
   onResetAllSession?: () => void;
@@ -107,9 +119,9 @@ export function OverlayHudSimulator({
   densityDpi = 440,
   aimMode = 'head-drag',
   onChangeAimMode,
-  weaponType = 'one-tap',
+  weaponType = 'hybrid',
   onChangeWeaponType,
-  macroConfig = POCO_M7_PRESET.macro,
+  macroConfig = PRIME_PRO_PRESET.macro,
   onChangeMacroLevel,
   onChangeMacroConfig,
   shotHistory = [],
@@ -120,7 +132,7 @@ export function OverlayHudSimulator({
   onApplyCoachFix,
   displayClarityEnabled = true,
   onToggleDisplayClarity,
-  onApplyPocoM7Setup,
+  onApplyPrimeProSetup,
   onApplyLowEndZeroLagSetup,
   fpsExpanderTier,
   onChangeFpsExpanderTier,
@@ -128,6 +140,8 @@ export function OverlayHudSimulator({
   onChangeTouchRateTier,
   gpuScaleTier,
   onChangeGpuScaleTier,
+  spoofProfile = 's24-ultra',
+  onChangeSpoofProfile,
   botTargetZone,
   onChangeBotTargetZone,
   thermalGuard,
@@ -138,6 +152,12 @@ export function OverlayHudSimulator({
   onChangeBrightnessPct,
   dndEnabled,
   onToggleDnd,
+  multiComboEnabled,
+  onToggleMultiCombo,
+  multiComboDelayMs,
+  onChangeMultiComboDelayMs,
+  multiComboNodes,
+  onUpdateMultiComboNodes,
   drawerOpen,
   onChangeDrawerOpen,
   onResetAllSession,
@@ -145,6 +165,7 @@ export function OverlayHudSimulator({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [hudPos, setHudPos] = useState<{ x: number; y: number }>({ x: 20, y: 20 });
   const draggingRef = useRef<{ offsetX: number; offsetY: number } | null>(null);
+  const draggingNodeIdRef = useRef<number | null>(null);
   const edgeSwipeStartX = useRef<number | null>(null);
   const dragSwipeRef = useRef<{
     active: boolean;
@@ -156,6 +177,8 @@ export function OverlayHudSimulator({
   const suppressNextClickRef = useRef<boolean>(false);
   const [dragTrace, setDragTrace] = useState<{ x: number; y: number }[]>([]);
   const [lastSwipeTelemetry, setLastSwipeTelemetry] = useState<string | null>(null);
+  const [activeComboStep, setActiveComboStep] = useState<number | null>(null);
+  const [comboStatusText, setComboStatusText] = useState<string | null>(null);
   const botVelRef = useRef<{ vxPct: number; vyPct: number }>({ vxPct: 0, vyPct: 0 });
 
   const [horizonEnabled, setHorizonEnabled] = useState(true);
@@ -169,7 +192,7 @@ export function OverlayHudSimulator({
 
   const [precisionLockStrength, setPrecisionLockStrength] = useState<number>(() => {
     const saved = localStorage.getItem(HUD_STORAGE_KEYS.PRECISION_LOCK);
-    return saved ? Number(saved) : 86;
+    return saved ? Number(saved) : 88;
   });
   const [persistentAdaptiveCircle, setPersistentAdaptiveCircle] = useState<boolean>(() => {
     const saved = localStorage.getItem(HUD_STORAGE_KEYS.PERSISTENT_CIRCLE);
@@ -184,12 +207,10 @@ export function OverlayHudSimulator({
     localStorage.setItem(HUD_STORAGE_KEYS.PERSISTENT_CIRCLE, String(persistentAdaptiveCircle));
   }, [persistentAdaptiveCircle]);
 
-  // Sync Horizon elevation cleanly when botTargetZone changes
   useEffect(() => {
     setHorizonOffsetY(BOT_ZONE_PROFILES[botTargetZone].horizonOffsetY);
   }, [botTargetZone]);
 
-  // In-Game Smart Assist & Bot Practice State
   const [smartTriggerEnabled, setSmartTriggerEnabled] = useState<boolean>(true);
   const [shoulderTriggersEnabled, setShoulderTriggersEnabled] = useState<boolean>(true);
   const [headDragGain, setHeadDragGain] = useState<number>(1.2);
@@ -207,7 +228,6 @@ export function OverlayHudSimulator({
   const [misses, setMisses] = useState<number>(0);
   const [lastZoneLabel, setLastZoneLabel] = useState<'Head' | 'Neck' | 'Chest' | 'Miss' | null>(null);
 
-  // Smooth bot strafe with analytical velocity for predictive lead AI
   useEffect(() => {
     if (!movingBotEnabled) {
       botVelRef.current = { vxPct: 0, vyPct: 0 };
@@ -230,7 +250,6 @@ export function OverlayHudSimulator({
     return () => cancelAnimationFrame(rafId);
   }, [movingBotEnabled]);
 
-  // Real-time Aim Sensitivity Debugger & Magnetic Range Assist telemetry
   const [pointerMetrics, setPointerMetrics] = useState<{
     inside: boolean;
     x: number;
@@ -289,7 +308,7 @@ export function OverlayHudSimulator({
   const handleHudPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current || !viewportRef.current) return;
     const rect = viewportRef.current.getBoundingClientRect();
-    const nextX = Math.max(12, Math.min(rect.width - 236, e.clientX - draggingRef.current.offsetX));
+    const nextX = Math.max(12, Math.min(rect.width - 246, e.clientX - draggingRef.current.offsetX));
     const nextY = Math.max(12, Math.min(rect.height - 230, e.clientY - draggingRef.current.offsetY));
     setHudPos({ x: nextX, y: nextY });
   };
@@ -299,7 +318,7 @@ export function OverlayHudSimulator({
   };
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!viewportRef.current) return;
+    if (!viewportRef.current || draggingNodeIdRef.current !== null) return;
     const targetEl = e.target as HTMLElement;
     if (targetEl.closest('button') || targetEl.closest('input') || targetEl.closest('label')) {
       return;
@@ -326,18 +345,29 @@ export function OverlayHudSimulator({
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!viewportRef.current) return;
+    const rect = viewportRef.current.getBoundingClientRect();
 
-    // Swipe left from right edge opens Floating Game Space Deck
+    // Update draggable Multi-Button Combo node if active
+    if (draggingNodeIdRef.current !== null) {
+      const nextXPct = Math.max(8, Math.min(92, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+      const nextYPct = Math.max(14, Math.min(86, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+      const targetNodeId = draggingNodeIdRef.current;
+      onUpdateMultiComboNodes(
+        multiComboNodes.map((n) =>
+          n.id === targetNodeId ? { ...n, xPct: nextXPct, yPct: nextYPct } : n,
+        ),
+      );
+      return;
+    }
+
     if (edgeSwipeStartX.current !== null && edgeSwipeStartX.current - e.clientX > 28) {
       edgeSwipeStartX.current = null;
       onChangeDrawerOpen(true);
     }
 
-    const rect = viewportRef.current.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
-    // Record active drag-to-fire stroke if user is dragging inside the range
     if (dragSwipeRef.current?.active) {
       const pts = dragSwipeRef.current.points;
       const lastPt = pts[pts.length - 1];
@@ -348,7 +378,6 @@ export function OverlayHudSimulator({
       }
     }
 
-    // Predictive lead compensation for moving strafing bot
     const leadSec = touchRateTier === '360hz' ? 0.045 : touchRateTier === '240hz' ? 0.06 : 0.08;
     const predictedXPct = movingBotEnabled
       ? targetPos.xPct + botVelRef.current.vxPct * leadSec
@@ -357,7 +386,6 @@ export function OverlayHudSimulator({
       ? targetPos.yPct + botVelRef.current.vyPct * leadSec
       : targetPos.yPct;
 
-    // Target zone center relative to Bot Dummy center
     const zoneCenterX = (predictedXPct / 100) * rect.width;
     const zoneCenterY = (predictedYPct / 100) * rect.height + zoneProfile.yOffsetFromCenterPx;
 
@@ -365,7 +393,6 @@ export function OverlayHudSimulator({
     const dy = py - zoneCenterY;
     const distToTargetPx = Math.round(Math.hypot(dx, dy));
 
-    // In-Range Magnetic Aim Assist pulls assisted reticle smoothly toward selected Bot Target Zone
     const assistRadiusPx = 125 + (precisionLockStrength / 100) * 40;
     const magnetActive = smartTriggerEnabled && distToTargetPx <= assistRadiusPx;
     let assistedX = px;
@@ -424,6 +451,10 @@ export function OverlayHudSimulator({
   };
 
   const handleViewportPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (draggingNodeIdRef.current !== null) {
+      draggingNodeIdRef.current = null;
+      return;
+    }
     const swipe = dragSwipeRef.current;
     dragSwipeRef.current = null;
     if (!swipe || !swipe.active || !viewportRef.current) return;
@@ -434,7 +465,6 @@ export function OverlayHudSimulator({
     const upwardLiftPx = Math.round(swipe.startY - endY);
     const durationMs = Math.max(25, Math.round(performance.now() - swipe.startTime));
 
-    // Only treat as Drag-to-Fire gesture if user lifted >= 18px upward
     if (upwardLiftPx >= 18) {
       suppressNextClickRef.current = true;
       window.setTimeout(() => {
@@ -444,9 +474,8 @@ export function OverlayHudSimulator({
       const zoneCenterX = (targetPos.xPct / 100) * rect.width;
       const zoneCenterY = (targetPos.yPct / 100) * rect.height + zoneProfile.yOffsetFromCenterPx;
       const horizDist = Math.abs(endX - zoneCenterX);
-      // With Magnetic Assist ON, horizontal slack is wider inside range
       const maxHoriz = smartTriggerEnabled ? 130 : 48;
-      const vertErrPx = Math.round(zoneCenterY - endY); // positive = too high (over-drag), negative = too low (body)
+      const vertErrPx = Math.round(zoneCenterY - endY);
 
       if (horizDist <= maxHoriz && Math.abs(vertErrPx) <= (smartTriggerEnabled ? 46 : 24)) {
         setLastSwipeTelemetry(
@@ -474,6 +503,7 @@ export function OverlayHudSimulator({
   };
 
   const handleViewportPointerLeave = () => {
+    draggingNodeIdRef.current = null;
     edgeSwipeStartX.current = null;
     dragSwipeRef.current = null;
     setDragTrace([]);
@@ -524,7 +554,6 @@ export function OverlayHudSimulator({
 
   const handleViewportFireClick = () => {
     if (suppressNextClickRef.current) return;
-    // If magnetic Range Aim Assist is armed near the bot, shooting anywhere nearby assists into the selected Bot Target Zone!
     if (pointerMetrics.magnetActive && smartTriggerEnabled) {
       setMacroSweepActive(true);
       window.setTimeout(() => setMacroSweepActive(false), Math.max(220, macroConfig.speedMs + 140));
@@ -548,15 +577,40 @@ export function OverlayHudSimulator({
     }
   };
 
+  const handleTriggerMultiCombo = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!multiComboEnabled) return;
+    const enabledNodes = multiComboNodes.filter((n) => n.enabled);
+    if (enabledNodes.length === 0) return;
+
+    setComboStatusText(`Combo: ${enabledNodes.map((n) => n.label).join(' -> ')}`);
+    enabledNodes.forEach((node, idx) => {
+      window.setTimeout(() => {
+        setActiveComboStep(node.id);
+        if (idx === 0) {
+          setMacroSweepActive(true);
+          registerZoneHit(botTargetZone, 0, macroConfig.liftPx, macroConfig.speedMs);
+        }
+        if (idx === enabledNodes.length - 1) {
+          window.setTimeout(() => {
+            setActiveComboStep(null);
+            setMacroSweepActive(false);
+          }, 180);
+        }
+      }, idx * multiComboDelayMs);
+    });
+    window.setTimeout(() => setComboStatusText(null), enabledNodes.length * multiComboDelayMs + 950);
+  };
+
   const handleApplyFreeFirePreset = () => {
-    onApplyPocoM7Setup?.();
+    onApplyPrimeProSetup?.();
     onChangeAimMode?.('head-drag');
-    onChangeWeaponType?.('one-tap');
+    onChangeWeaponType?.('hybrid');
     onChangeMacroLevel?.('max');
     onChangeBotTargetZone('head');
-    setPrecisionLockStrength(POCO_M7_PRESET.precisionLockStrength);
+    setPrecisionLockStrength(PRIME_PRO_PRESET.precisionLockStrength);
     setPersistentAdaptiveCircle(true);
-    setHorizonOffsetY(POCO_M7_PRESET.horizonOffsetY);
+    setHorizonOffsetY(PRIME_PRO_PRESET.horizonOffsetY);
     setHeadDragGain(1.25);
     setHorizonEnabled(true);
     setHeadDragGuideEnabled(true);
@@ -604,14 +658,14 @@ export function OverlayHudSimulator({
 
   return (
     <div className="space-y-6">
-      {/* Stealth Hardware Top Header */}
+      {/* Top Header */}
       <section className="flex flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#111217]/90 p-5 backdrop-blur-xl sm:flex-row sm:items-center">
         <div>
           <h1 className="font-display text-xl font-bold tracking-tight text-zinc-100">
-            Cyber-Engine HUD &amp; Bot Practice Range
+            Game Turbo HUD, Multi-Combo Macro &amp; Practice Range
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Select Bot Target Zone ({zoneProfile.label}), aim near the bot for Range Magnetic Snap, or swipe left from the right FPS edge to open Floating Settings.
+            Drag nodes ①/②/③ onto Fire, Sit &amp; Gloo buttons for 1-click multi-button combo, or swipe left from the right edge to open Game Turbo.
           </p>
         </div>
 
@@ -655,7 +709,7 @@ export function OverlayHudSimulator({
             }`}
           >
             <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{drawerOpen ? 'Hide Floating Deck' : 'Floating Settings'}</span>
+            <span>{drawerOpen ? 'Hide Game Turbo' : 'Game Turbo Deck'}</span>
           </button>
 
           <button
@@ -675,7 +729,7 @@ export function OverlayHudSimulator({
         </div>
       </section>
 
-      {/* Main Split: Interactive Cyber Viewport + Headshot Calibration Controls */}
+      {/* Main Split: Interactive Viewport + Controls */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Interactive Viewport */}
         <div className="lg:col-span-8 space-y-6">
@@ -725,7 +779,40 @@ export function OverlayHudSimulator({
               </svg>
             )}
 
-            {/* Top Range Controls Strip (Bot Target Zone & Strafe) */}
+            {/* Draggable Multi-Button Combo Macro Nodes (Auto-Clicker Chain ① -> ② -> ③) */}
+            {multiComboEnabled &&
+              multiComboNodes
+                .filter((n) => n.enabled)
+                .map((node) => {
+                  const firing = activeComboStep === node.id;
+                  return (
+                    <button
+                      key={node.id}
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        draggingNodeIdRef.current = node.id;
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        left: `${node.xPct}%`,
+                        top: `${node.yPct}%`,
+                        transform: 'translate(-50%, -50%)',
+                      }}
+                      title={`Drag Node ${node.id}: ${node.label}`}
+                      className={`absolute z-20 flex h-9 min-w-[36px] cursor-grab items-center justify-center gap-1 rounded-full border-2 px-2 font-mono text-[10px] font-extrabold shadow-lg active:cursor-grabbing transition-transform ${
+                        firing
+                          ? 'scale-125 border-white bg-emerald-400 text-[#07070A] shadow-[0_0_20px_rgba(52,211,153,0.9)]'
+                          : 'border-amber-400 bg-[#111217]/90 text-amber-300'
+                      }`}
+                    >
+                      <span>{node.id}</span>
+                      <span className="hidden sm:inline">{node.label}</span>
+                    </button>
+                  );
+                })}
+
+            {/* Top Range Controls Strip */}
             <div
               onClick={(e) => e.stopPropagation()}
               className="absolute right-3 top-3 z-20 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-[#111217]/90 p-1.5 backdrop-blur-xl"
@@ -760,9 +847,9 @@ export function OverlayHudSimulator({
               </button>
             </div>
 
-            {lastSwipeTelemetry && (
+            {(lastSwipeTelemetry || comboStatusText) && (
               <div className="pointer-events-none absolute right-3 top-14 z-20 rounded-lg border border-sky-500/35 bg-[#0A0B0F]/90 px-2.5 py-1 font-mono text-[10px] font-semibold text-sky-300 backdrop-blur-md">
-                Swipe: {lastSwipeTelemetry}
+                {comboStatusText ?? `Swipe: ${lastSwipeTelemetry}`}
               </div>
             )}
 
@@ -798,7 +885,7 @@ export function OverlayHudSimulator({
               </div>
             )}
 
-            {/* Shoulder L / R Cyber Touch Triggers + Floating Macro Drag Fire Button */}
+            {/* Shoulder L / R Triggers + Multi-Combo Trigger + Head-Drag Macro Fire */}
             {shoulderTriggersEnabled && (
               <>
                 <button
@@ -817,6 +904,17 @@ export function OverlayHudSimulator({
                 </button>
 
                 <div className="absolute right-4 bottom-16 z-20 flex items-center gap-2">
+                  {multiComboEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerMultiCombo}
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-400/70 bg-amber-400/90 px-3 py-2 font-mono text-[11px] font-extrabold text-[#07070A] shadow-lg transition-transform active:scale-95 hover:bg-amber-300"
+                    >
+                      <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>1-CLICK COMBO</span>
+                    </button>
+                  )}
+
                   {macroConfig.level !== 'off' && (
                     <button
                       type="button"
@@ -867,7 +965,7 @@ export function OverlayHudSimulator({
               </svg>
             )}
 
-            {/* Interactive Tactical Bot Dummy (Head / Neck / Chest Selectable Zones) */}
+            {/* Interactive Tactical Bot Dummy */}
             <div
               style={{
                 left: `${targetPos.xPct}%`,
@@ -1031,33 +1129,40 @@ export function OverlayHudSimulator({
               </div>
             )}
 
-            {/* Draggable Floating Obsidian-Glass JULIUS X HUD */}
+            {/* Draggable Floating Game Turbo HUD Card */}
             <div
               onPointerDown={handleHudPointerDown}
               onPointerMove={handleHudPointerMove}
               onPointerUp={handleHudPointerUp}
               onClick={(e) => e.stopPropagation()}
               style={{ left: `${hudPos.x}px`, top: `${hudPos.y}px` }}
-              className="absolute z-20 w-60 cursor-grab rounded-xl border border-white/15 bg-[#111217]/90 p-3.5 shadow-2xl backdrop-blur-xl active:cursor-grabbing"
+              className="absolute z-20 w-64 cursor-grab rounded-2xl border border-[#FF2E4C]/35 bg-[#0D0E14]/92 p-3.5 shadow-2xl backdrop-blur-xl active:cursor-grabbing"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-zinc-100 tabular-nums">
-                  JULIUS X |{' '}
-                  <span className="text-[#FF2E4C]">
+                <span className="font-mono text-xs font-bold text-zinc-100 tabular-nums">
+                  JULIUS TURBO ·{' '}
+                  <span className="text-emerald-400">
                     <AnimatedNumber value={telemetry.fps} suffix=" FPS" />
                   </span>
                 </span>
                 <Move className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
               </div>
 
-              <div className="mt-1 font-mono text-[11px] text-zinc-300 tabular-nums">
-                1% Low: {telemetry.onePercentLowFps} · {telemetry.touchPollingHz}Hz
+              <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-zinc-300 tabular-nums">
+                <span className="inline-flex items-center gap-1 text-sky-400">
+                  <Wifi className="h-3 w-3" aria-hidden="true" />
+                  {telemetry.pingMs}ms
+                </span>
+                <span className="text-zinc-600">·</span>
+                <span>{telemetry.touchPollingHz}Hz</span>
+                <span className="text-zinc-600">·</span>
+                <span>{telemetry.gpuScaleLabel}</span>
               </div>
-              <div className="mt-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+              <div className="mt-0.5 font-mono text-[10px] text-zinc-400 tabular-nums">
                 RAM: {telemetry.freeRamPct}% · {telemetry.tempCelsius}°C{dndEnabled ? ' · DND' : ''}
               </div>
 
-              <label className="mt-2.5 flex min-h-[30px] cursor-pointer items-center justify-between gap-2 border-t border-white/[0.08] pt-2 text-xs text-zinc-200">
+              <label className="mt-2.5 flex min-h-[28px] cursor-pointer items-center justify-between gap-2 border-t border-white/[0.08] pt-2 text-xs text-zinc-200">
                 <span>Head Horizon Guide</span>
                 <input
                   type="checkbox"
@@ -1067,7 +1172,7 @@ export function OverlayHudSimulator({
                 />
               </label>
 
-              <label className="flex min-h-[30px] cursor-pointer items-center justify-between gap-2 text-xs text-zinc-200">
+              <label className="flex min-h-[28px] cursor-pointer items-center justify-between gap-2 text-xs text-zinc-200">
                 <span>Bot Range Assist</span>
                 <input
                   type="checkbox"
@@ -1081,26 +1186,26 @@ export function OverlayHudSimulator({
                 <button
                   type="button"
                   onClick={handleInstantBoost}
-                  className={`flex min-h-[34px] items-center justify-center gap-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                  className={`flex min-h-[34px] items-center justify-center gap-1 rounded-xl text-[11px] font-bold transition-colors ${
                     boostFlash
                       ? 'bg-emerald-500 text-[#07070A]'
                       : 'bg-[#FF2E4C] text-white hover:bg-[#FF4762]'
                   }`}
                 >
                   <Zap className="h-3 w-3" aria-hidden="true" />
-                  <span>{boostFlash ? 'Trimmed' : 'Boost'}</span>
+                  <span>{boostFlash ? 'Clean' : 'Trim & Ping'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onChangeDrawerOpen(true)}
-                  className="flex min-h-[34px] items-center justify-center rounded-lg border border-white/15 bg-[#0A0B0F] text-[11px] font-semibold text-zinc-100 transition-colors hover:border-white/30"
+                  className="flex min-h-[34px] items-center justify-center rounded-xl border border-white/15 bg-[#07070A] text-[11px] font-semibold text-zinc-100 transition-colors hover:border-[#FF2E4C]/50"
                 >
-                  Game Deck
+                  Game Turbo
                 </button>
               </div>
             </div>
 
-            {/* RedMagic-style Side Edge Handle (Supports Swipe-Left + Tap with Live FPS) */}
+            {/* Game Turbo Edge Capsule (Swipe-Left + Tap with Real FPS + Ping) */}
             {!drawerOpen && (
               <button
                 type="button"
@@ -1117,18 +1222,18 @@ export function OverlayHudSimulator({
                   e.stopPropagation();
                   onChangeDrawerOpen(true);
                 }}
-                aria-label="Swipe left or tap to open In-Game Space Drawer"
-                className="absolute right-0 top-1/2 z-20 flex -translate-y-1/2 items-center gap-1 rounded-l-xl border border-r-0 border-white/20 bg-[#111217]/95 py-3.5 pl-2.5 pr-1.5 font-mono text-[10px] font-bold text-zinc-100 shadow-lg backdrop-blur-xl transition-colors hover:border-[#FF2E4C]/60 hover:text-[#FF2E4C]"
+                aria-label="Swipe left or tap to open Game Turbo Drawer"
+                className="absolute right-0 top-1/2 z-20 flex -translate-y-1/2 items-center gap-1.5 rounded-l-2xl border border-r-0 border-[#FF2E4C]/50 bg-gradient-to-b from-[#171923] to-[#0B0C11] py-3.5 pl-2.5 pr-2 font-mono text-[10px] font-bold text-zinc-100 shadow-[0_0_24px_rgba(255,46,76,0.35)] backdrop-blur-xl transition-all hover:border-[#FF2E4C]"
               >
                 <ChevronLeft className="h-3.5 w-3.5 text-[#FF2E4C]" aria-hidden="true" />
                 <div className="flex flex-col items-end leading-tight tabular-nums">
-                  <span>{telemetry.fps} FPS</span>
-                  <span className="text-[9px] text-zinc-400">SWIPE</span>
+                  <span className="text-emerald-400">{telemetry.fps} FPS</span>
+                  <span className="text-[9px] text-sky-400">{telemetry.pingMs}ms</span>
                 </div>
               </button>
             )}
 
-            {/* Slide-Out In-Game Space Drawer */}
+            {/* Slide-Out Game Turbo Drawer */}
             <InGameSpaceDrawer
               open={drawerOpen}
               onClose={() => onChangeDrawerOpen(false)}
@@ -1141,6 +1246,8 @@ export function OverlayHudSimulator({
               onChangeTouchRateTier={onChangeTouchRateTier}
               gpuScaleTier={gpuScaleTier}
               onChangeGpuScaleTier={onChangeGpuScaleTier}
+              spoofProfile={spoofProfile}
+              onChangeSpoofProfile={onChangeSpoofProfile}
               botTargetZone={botTargetZone}
               onChangeBotTargetZone={onChangeBotTargetZone}
               thermalGuard={thermalGuard}
@@ -1163,9 +1270,14 @@ export function OverlayHudSimulator({
               onChangeMacroLevel={onChangeMacroLevel}
               weaponType={weaponType}
               onChangeWeaponType={onChangeWeaponType}
+              multiComboEnabled={multiComboEnabled}
+              onToggleMultiCombo={onToggleMultiCombo}
+              multiComboDelayMs={multiComboDelayMs}
+              onChangeMultiComboDelayMs={onChangeMultiComboDelayMs}
               onResetSession={onResetAllSession}
               onInstantBoost={handleInstantBoost}
               fps={telemetry.fps}
+              pingMs={telemetry.pingMs}
               touchPollingHz={telemetry.touchPollingHz}
               lockStrength={pointerMetrics.lockStrength}
             />
@@ -1305,7 +1417,7 @@ export function OverlayHudSimulator({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-display text-base font-semibold text-zinc-100">
-                      AI Drag Coach (10-Shot EMA + PC Curve)
+                      AI Drag Coach (10-Shot EMA + All-Gun Curve)
                     </h2>
                     <span className="font-mono text-[11px] font-semibold text-emerald-400">
                       {coachDiagnosis.confidencePct}% Confidence · {coachDiagnosis.hitRatePct}% Hit Rate
@@ -1406,7 +1518,7 @@ export function OverlayHudSimulator({
           )}
         </div>
 
-        {/* Right Column: Headshot Calibration + Crosshair Controls */}
+        {/* Right Column: Headshot Calibration + Multi-Combo Config + Crosshair */}
         <div className="space-y-6 lg:col-span-4">
           {/* Dedicated Headshot Calibration Section */}
           <section className="rounded-xl border border-white/10 bg-[#111217]/90 p-6 backdrop-blur-xl">
@@ -1424,7 +1536,7 @@ export function OverlayHudSimulator({
                   className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#FF2E4C]/45 bg-[#FF2E4C]/15 px-2.5 text-[11px] font-semibold text-zinc-100 whitespace-nowrap transition-colors hover:bg-[#FF2E4C]/30"
                 >
                   <Flame className="h-3 w-3 text-[#FF2E4C]" aria-hidden="true" />
-                  <span>POCO M7 · FF</span>
+                  <span>Prime Pro · FF</span>
                 </button>
                 {onApplyLowEndZeroLagSetup && (
                   <button
@@ -1433,39 +1545,100 @@ export function OverlayHudSimulator({
                     className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-200 whitespace-nowrap transition-colors hover:bg-emerald-500/25"
                   >
                     <Zap className="h-3 w-3 text-emerald-400" aria-hidden="true" />
-                    <span>0.65x Low-End</span>
+                    <span>0.50x Zero-Lag</span>
                   </button>
                 )}
               </div>
             </div>
             <p className="mt-1 text-xs text-zinc-400">
-              1-click POCO M7 or Low-End 0.65x Zero-Lag calibration with PC 2-Stage Drag Curve &amp; Touch Boost.
+              1-click Prime Pro 144Hz or Low-End 0.50x Zero-Lag calibration with merged All-Gun Hybrid Curve &amp; Touch Boost.
             </p>
 
-            {/* One-Tap vs SMG Spray Quick Selector */}
-            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-1">
-              <button
-                type="button"
-                onClick={() => onChangeWeaponType?.('one-tap')}
-                className={`min-h-[34px] rounded-md px-2 text-xs font-semibold transition-colors ${
-                  weaponType === 'one-tap'
-                    ? 'bg-[#FF2E4C] text-white'
-                    : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                One-Tap Head
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeWeaponType?.('smg-spray')}
-                className={`min-h-[34px] rounded-md px-2 text-xs font-semibold transition-colors ${
-                  weaponType === 'smg-spray'
-                    ? 'bg-emerald-500 text-[#07070A]'
-                    : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                SMG Spray
-              </button>
+            {/* All-Gun Hybrid / One-Tap / SMG Spray Selector */}
+            <div className="mt-4 grid grid-cols-3 gap-1 rounded-lg border border-white/[0.08] bg-[#0A0B0F] p-1">
+              {[
+                { id: 'hybrid' as WeaponAimType, label: 'All-Gun Hybrid' },
+                { id: 'one-tap' as WeaponAimType, label: '1-Tap' },
+                { id: 'smg-spray' as WeaponAimType, label: 'SMG Spray' },
+              ].map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => onChangeWeaponType?.(w.id)}
+                  className={`min-h-[34px] rounded-md px-1.5 text-[11px] font-semibold transition-colors ${
+                    weaponType === w.id
+                      ? w.id === 'hybrid'
+                        ? 'bg-[#FF2E4C] text-white'
+                        : 'bg-emerald-500 text-[#07070A]'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Multi-Button Combo Auto-Clicker Card */}
+            <div className="mt-3 rounded-lg border border-amber-400/30 bg-[#0A0B0F] p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-200">
+                  <Layers className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                  <span>Multi-Button Combo (Auto-Tap)</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onToggleMultiCombo}
+                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
+                    multiComboEnabled
+                      ? 'bg-amber-400 text-[#07070A]'
+                      : 'bg-[#16181F] text-zinc-400'
+                  }`}
+                >
+                  {multiComboEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+              {multiComboEnabled && (
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {multiComboNodes.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateMultiComboNodes(
+                            multiComboNodes.map((item) =>
+                              item.id === n.id ? { ...item, enabled: !item.enabled } : item,
+                            ),
+                          )
+                        }
+                        className={`rounded-md border px-2 py-1 font-mono text-[10px] font-semibold ${
+                          n.enabled
+                            ? 'border-amber-400/50 bg-amber-400/15 text-amber-300'
+                            : 'border-white/10 bg-[#16181F] text-zinc-500'
+                        }`}
+                      >
+                        {n.id}. {n.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                    <span>Gap</span>
+                    <input
+                      type="range"
+                      min={35}
+                      max={150}
+                      step={5}
+                      value={multiComboDelayMs}
+                      onChange={(e) => onChangeMultiComboDelayMs(Number(e.target.value))}
+                      aria-label="Multi-combo tap interval ms"
+                      className="h-1.5 flex-1 cursor-pointer appearance-none rounded bg-[#16181F] accent-amber-400"
+                    />
+                    <span className="font-mono text-amber-300 tabular-nums">
+                      {multiComboDelayMs}ms
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Simple Head-Drag Macro Selector */}
@@ -1519,7 +1692,7 @@ export function OverlayHudSimulator({
             </div>
 
             <div className="mt-5 space-y-4">
-              {/* Precision Lock Strength Slider (0-100%) */}
+              {/* Precision Lock Strength Slider */}
               <div>
                 <div className="flex items-center justify-between text-xs">
                   <label htmlFor="precision-lock-slider" className="font-medium text-zinc-200">
@@ -1610,7 +1783,7 @@ export function OverlayHudSimulator({
             <div className="flex items-center gap-2">
               <Crosshair className="h-4 w-4 text-[#FF2E4C]" aria-hidden="true" />
               <h2 className="font-display text-base font-semibold text-zinc-100">
-                Reticle &amp; Space Deck
+                Reticle &amp; Game Turbo
               </h2>
             </div>
 
@@ -1620,7 +1793,7 @@ export function OverlayHudSimulator({
                 onClick={() => onChangeDrawerOpen(!drawerOpen)}
                 className="flex min-h-[44px] w-full items-center justify-between rounded-lg border border-white/15 bg-zinc-100 px-4 py-2.5 text-xs font-semibold text-[#07070A] transition-colors hover:bg-white"
               >
-                <span>In-Game Space Deck</span>
+                <span>Game Turbo Deck</span>
                 <span className="font-mono">{drawerOpen ? 'Open' : 'Slide Open'}</span>
               </button>
 
@@ -1696,7 +1869,7 @@ export function OverlayHudSimulator({
                 </div>
               </div>
 
-              {/* Manual Override Color when Adaptive Mode is Off */}
+              {/* Manual Override Color */}
               {!persistentAdaptiveCircle && (
                 <div>
                   <div className="text-xs font-medium text-zinc-300">Custom Reticle Color</div>

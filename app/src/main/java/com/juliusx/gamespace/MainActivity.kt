@@ -26,6 +26,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import rikka.shizuku.Shizuku
 
@@ -37,7 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLiveHealth: TextView
     private lateinit var frameGraphView: FrameGraphView
     private lateinit var tvDetectedGames: TextView
-    private lateinit var tvPocoSummary: TextView
+    private lateinit var tvQuickSummary: TextView
     private lateinit var btnMasterPower: Button
     private lateinit var tvMasterPowerState: TextView
     private lateinit var mainCyber3dCore: Cyber3DCoreView
@@ -48,10 +49,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDiabloMode: Button
     private lateinit var btnThermalGuard: Button
     private lateinit var btnFpsExpander: Button
+    private lateinit var btnSpoofProfile: Button
     private lateinit var btnTouchBoost: Button
     private lateinit var btnTargetZone: Button
     private lateinit var btnSmoothGfxQuick: Button
     private lateinit var btnGpuScale: Button
+    private lateinit var btnMultiCombo: Button
     private lateinit var switchAutoResetExit: Switch
     private lateinit var btnResetNow: Button
     private lateinit var llPluginList: LinearLayout
@@ -116,7 +119,7 @@ class MainActivity : AppCompatActivity() {
         tvLiveHealth = findViewById(R.id.tvLiveHealth)
         frameGraphView = findViewById(R.id.frameGraphView)
         tvDetectedGames = findViewById(R.id.tvDetectedGames)
-        tvPocoSummary = findViewById(R.id.tvPocoSummary)
+        tvQuickSummary = findViewById(R.id.tvQuickSummary)
         btnMasterPower = findViewById(R.id.btnMasterPower)
         tvMasterPowerState = findViewById(R.id.tvMasterPowerState)
         mainCyber3dCore = findViewById(R.id.mainCyber3dCore)
@@ -124,10 +127,12 @@ class MainActivity : AppCompatActivity() {
         btnDiabloMode = findViewById(R.id.btnDiabloMode)
         btnThermalGuard = findViewById(R.id.btnThermalGuard)
         btnFpsExpander = findViewById(R.id.btnFpsExpander)
+        btnSpoofProfile = findViewById(R.id.btnSpoofProfile)
         btnTouchBoost = findViewById(R.id.btnTouchBoost)
         btnTargetZone = findViewById(R.id.btnTargetZone)
         btnSmoothGfxQuick = findViewById(R.id.btnSmoothGfxQuick)
         btnGpuScale = findViewById(R.id.btnGpuScale)
+        btnMultiCombo = findViewById(R.id.btnMultiCombo)
         switchAutoResetExit = findViewById(R.id.switchAutoResetExit)
         btnResetNow = findViewById(R.id.btnResetNow)
         llPluginList = findViewById(R.id.llPluginList)
@@ -150,17 +155,23 @@ class MainActivity : AppCompatActivity() {
         selectTab(0)
 
         fpsMonitor = FpsMonitor { fps ->
-            if (fpsSamples.size >= 30) fpsSamples.removeFirst()
-            fpsSamples.addLast(fps)
-            val low1Pct = fpsSamples.minOrNull() ?: fps
+            val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
             if (pingTickCounter % 3 == 0) {
                 ShizukuBooster.measurePingMs { }
+                if (ShizukuBooster.isShizukuReady()) {
+                    ShizukuBooster.pollRealGameFpsAsync(targetPkg)
+                }
             }
             pingTickCounter++
+            val realFps = ShizukuBooster.lastGameFps?.takeIf { ShizukuBooster.isShizukuReady() } ?: fps
+            val srcTag = if (ShizukuBooster.lastGameFps != null && ShizukuBooster.isShizukuReady()) "GFX" else "DSP"
+            if (fpsSamples.size >= 30) fpsSamples.removeFirst()
+            fpsSamples.addLast(realFps)
+            val low1Pct = fpsSamples.minOrNull() ?: realFps
             val ping = ShizukuBooster.lastPingMs
-            tvLiveFps.text = "$fps FPS  ·  1% Low $low1Pct  ·  ${ping}ms"
+            tvLiveFps.text = "$realFps FPS ($srcTag) · 1% Low $low1Pct · ${ping}ms"
             tvLiveHealth.text = ShizukuBooster.getDeviceHealthStats(this)
-            frameGraphView.pushFps(fps)
+            frameGraphView.pushFps(realFps)
         }
         fpsMonitor?.start()
     }
@@ -246,9 +257,11 @@ class MainActivity : AppCompatActivity() {
         val diablo = EnginePrefs.isDiabloMode(this)
         val thermal = EnginePrefs.isThermalGuardEnabled(this)
         val fpsTier = EnginePrefs.getFpsExpanderTier(this)
+        val spoof = EnginePrefs.getSpoofProfile(this)
         val touchTier = EnginePrefs.getTouchBoostTier(this)
         val targetZone = EnginePrefs.getTargetZone(this)
         val smooth = EnginePrefs.isSmoothGraphics(this)
+        val multiCombo = EnginePrefs.isMultiComboEnabled(this)
 
         btnDiabloMode.text = if (diablo) "DIABLO MODE: ON" else "DIABLO MODE: OFF"
         btnDiabloMode.setBackgroundColor(Color.parseColor(if (diablo) "#FF2E4C" else "#181A22"))
@@ -262,12 +275,23 @@ class MainActivity : AppCompatActivity() {
             "40TO60" -> "FPS EXP: 40->60"
             "60TO90" -> "FPS EXP: 60->90"
             "90TO120" -> "FPS EXP: 90->120"
+            "SPOOF144" -> "FPS EXP: 144Hz"
             else -> "FPS EXP: OFF"
         }
         val fpsOn = fpsTier != "OFF"
         btnFpsExpander.text = fpsLabel
         btnFpsExpander.setBackgroundColor(Color.parseColor(if (fpsOn) "#F59E0B" else "#181A22"))
         btnFpsExpander.setTextColor(Color.parseColor(if (fpsOn) "#07070A" else "#A1A1AA"))
+
+        val spoofOn = spoof != "OFF"
+        btnSpoofProfile.text = when (spoof) {
+            "S24_ULTRA" -> "SPOOF: S24 ULTRA (144Hz)"
+            "ROG8" -> "SPOOF: ROG 8 PRO (144Hz)"
+            "IQOO12" -> "SPOOF: iQOO 12 (144Hz)"
+            else -> "144Hz SPOOF: OFF"
+        }
+        btnSpoofProfile.setBackgroundColor(Color.parseColor(if (spoofOn) "#10B981" else "#181A22"))
+        btnSpoofProfile.setTextColor(Color.parseColor(if (spoofOn) "#07070A" else "#A1A1AA"))
 
         val touchOn = touchTier != "OFF"
         btnTouchBoost.text = when (touchTier) {
@@ -288,6 +312,7 @@ class MainActivity : AppCompatActivity() {
 
         val scale = EnginePrefs.getRenderScale(this)
         btnGpuScale.text = when {
+            scale <= 0.54f -> "GPU: 0.50x EXTREME"
             scale <= 0.68f -> "GPU: 0.65x ZERO-LAG"
             scale <= 0.80f -> "GPU: 0.75x SMOOTH"
             else -> "GPU: 1.0x NATIVE"
@@ -295,13 +320,26 @@ class MainActivity : AppCompatActivity() {
         btnGpuScale.setBackgroundColor(
             Color.parseColor(
                 when {
+                    scale <= 0.54f -> "#FF2E4C"
                     scale <= 0.68f -> "#10B981"
                     scale <= 0.80f -> "#F59E0B"
                     else -> "#181A22"
                 }
             )
         )
-        btnGpuScale.setTextColor(Color.parseColor(if (scale <= 0.80f) "#07070A" else "#A1A1AA"))
+        btnGpuScale.setTextColor(
+            Color.parseColor(
+                when {
+                    scale <= 0.54f -> "#FFFFFF"
+                    scale <= 0.80f -> "#07070A"
+                    else -> "#A1A1AA"
+                }
+            )
+        )
+
+        btnMultiCombo.text = if (multiCombo) "MULTI-COMBO: ON (${EnginePrefs.getMultiComboDelayMs(this)}ms)" else "MULTI-COMBO: OFF"
+        btnMultiCombo.setBackgroundColor(Color.parseColor(if (multiCombo) "#F59E0B" else "#181A22"))
+        btnMultiCombo.setTextColor(Color.parseColor(if (multiCombo) "#07070A" else "#A1A1AA"))
 
         switchAutoResetExit.isChecked = EnginePrefs.isAutoResetOnClose(this)
     }
@@ -311,12 +349,13 @@ class MainActivity : AppCompatActivity() {
         val switchAlwaysFloating = findViewById<Switch>(R.id.switchAlwaysFloating)
         val btnConnectShizuku = findViewById<Button>(R.id.btnConnectShizuku)
         val btnEnableMacroAssist = findViewById<Button>(R.id.btnEnableMacroAssist)
+        val btnQuickHybrid = findViewById<Button>(R.id.btnQuickHybrid)
         val btnQuickOneTap = findViewById<Button>(R.id.btnQuickOneTap)
         val btnQuickSmg = findViewById<Button>(R.id.btnQuickSmg)
         val btnMacroOff = findViewById<Button>(R.id.btnMacroOff)
         val btnMacroPro = findViewById<Button>(R.id.btnMacroPro)
         val btnMacroMax = findViewById<Button>(R.id.btnMacroMax)
-        val btnPocoM7Auto = findViewById<Button>(R.id.btnPocoM7Auto)
+        val btnPrimeProAuto = findViewById<Button>(R.id.btnPrimeProAuto)
         val btnZeroLagPcHead = findViewById<Button>(R.id.btnZeroLagPcHead)
         val btnStartEngine = findViewById<Button>(R.id.btnStartEngine)
         val btnLaunchFreeFire = findViewById<Button>(R.id.btnLaunchFreeFire)
@@ -353,7 +392,7 @@ class MainActivity : AppCompatActivity() {
                 CyberVoicePlayer.playDiabloIgnition(this)
                 ShizukuBooster.applyDiabloMode(this, targetPkg)
                 startEngineService(silent = true, forceShowHud = true, targetGame = targetPkg)
-                Toast.makeText(this, "DIABLO MODE ON · 120 FPS + Thermal Guard + 0.75x Smooth!", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "DIABLO MODE ON · 144Hz Spoof + 0.50x + Thermal Guard!", Toast.LENGTH_LONG).show()
             } else {
                 ShizukuBooster.applyPerformanceMode(this, targetPkg, "BAL")
                 Toast.makeText(this, "DIABLO MODE OFF", Toast.LENGTH_SHORT).show()
@@ -369,7 +408,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnFpsExpander.setOnClickListener {
-            val order = listOf("OFF", "40TO60", "60TO90", "90TO120")
+            val order = listOf("OFF", "40TO60", "60TO90", "90TO120", "SPOOF144")
             val cur = EnginePrefs.getFpsExpanderTier(this)
             val next = order[(order.indexOf(cur) + 1) % order.size]
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
@@ -377,6 +416,21 @@ class MainActivity : AppCompatActivity() {
             ShizukuBooster.applyFpsExpander(next, targetPkg, this)
             refreshSafetyTogglesUi()
             Toast.makeText(this, "FPS Expander: $next", Toast.LENGTH_SHORT).show()
+        }
+
+        btnSpoofProfile.setOnClickListener {
+            val order = listOf("OFF", "S24_ULTRA", "ROG8", "IQOO12")
+            val cur = EnginePrefs.getSpoofProfile(this)
+            val next = order[(order.indexOf(cur) + 1) % order.size]
+            val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
+            EnginePrefs.setSpoofProfile(this, next)
+            ShizukuBooster.applySpoof144Profile(this, targetPkg, next)
+            refreshSafetyTogglesUi()
+            Toast.makeText(
+                this,
+                if (next == "OFF") "144Hz Spoof OFF" else "GameManager 144Hz Spoof: $next (Full Build.MODEL requires Root)",
+                Toast.LENGTH_LONG
+            ).show()
         }
 
         btnTouchBoost.setOnClickListener {
@@ -409,6 +463,7 @@ class MainActivity : AppCompatActivity() {
             val next = when {
                 cur > 0.90f -> 0.75f
                 cur > 0.70f -> 0.65f
+                cur > 0.56f -> 0.50f
                 else -> 1.0f
             }
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
@@ -416,6 +471,20 @@ class MainActivity : AppCompatActivity() {
             ShizukuBooster.applyGpuScale(targetPkg, next)
             syncAllUiFromPrefs()
             Toast.makeText(this, "GPU Render Scale: ${next}x applied", Toast.LENGTH_SHORT).show()
+        }
+
+        btnMultiCombo.setOnClickListener {
+            val next = !EnginePrefs.isMultiComboEnabled(this)
+            EnginePrefs.setMultiComboEnabled(this, next)
+            if (next && EnginePrefs.isEngineMasterOn(this)) {
+                startEngineService(silent = true, forceShowHud = true)
+            }
+            refreshSafetyTogglesUi()
+            Toast.makeText(
+                this,
+                if (next) "Multi-Button Combo Bar ON (Drag nodes 1-2-3 over buttons!)" else "Multi-Button Combo OFF",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         switchAutoResetExit.isChecked = EnginePrefs.isAutoResetOnClose(this)
@@ -485,6 +554,13 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Tap 'JULIUS X Head-Drag Macro' & turn ON", Toast.LENGTH_LONG).show()
         }
 
+        btnQuickHybrid.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "HYBRID")
+            EnginePrefs.setAimMode(this, "HEAD_DRAG")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
+            syncAllUiFromPrefs()
+        }
+
         btnQuickOneTap.setOnClickListener {
             EnginePrefs.setWeaponStyle(this, "ONE_TAP")
             EnginePrefs.setAimMode(this, "HEAD_DRAG")
@@ -514,15 +590,15 @@ class MainActivity : AppCompatActivity() {
             syncAllUiFromPrefs()
         }
 
-        btnPocoM7Auto.setOnClickListener {
-            EnginePrefs.applyPocoM7ProPreset(this)
+        btnPrimeProAuto.setOnClickListener {
+            EnginePrefs.applyPrimeProPreset(this)
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
-            ShizukuBooster.applyPocoM7FullBoost(this, targetPkg)
+            ShizukuBooster.applyPrimeProFullBoost(this, targetPkg)
             syncAllUiFromPrefs()
             CyberVoicePlayer.playPowerOnVoice(this)
             startEngineService(silent = true, forceShowHud = true, targetGame = targetPkg)
-            tvPocoSummary.text = "ON · 440 DPI · 120 FPS · Thermal Guard Armed"
-            Toast.makeText(this, "POCO M7 Pro + 120 FPS + Floating Turbo Armed!", Toast.LENGTH_LONG).show()
+            tvQuickSummary.text = "ON · Prime Pro 440 DPI · 144Hz Spoof · All-Gun Hybrid"
+            Toast.makeText(this, "Prime Pro + 144Hz Spoof + Game Turbo Sidebar Armed!", Toast.LENGTH_LONG).show()
         }
 
         btnZeroLagPcHead.setOnClickListener {
@@ -533,8 +609,8 @@ class MainActivity : AppCompatActivity() {
             refreshPluginsUi()
             CyberVoicePlayer.playPowerOnVoice(this)
             startEngineService(silent = true, forceShowHud = true, targetGame = targetPkg)
-            tvPocoSummary.text = "LOW-END 0.65x ZERO-LAG · 360 DPI · PC HEAD CURVE ARMED"
-            Toast.makeText(this, "Low-End 0.65x Zero-Lag + PC Head Extreme Armed!", Toast.LENGTH_LONG).show()
+            tvQuickSummary.text = "EXTREME 0.50x ZERO-LAG · 360 DPI · HYBRID HEAD CURVE"
+            Toast.makeText(this, "Extreme 0.50x Zero-Lag + PC Hybrid Head Armed!", Toast.LENGTH_LONG).show()
         }
 
         btnStartEngine.setOnClickListener {
@@ -551,7 +627,6 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             EnginePrefs.setEngineMasterOn(this, true)
-            CyberVoicePlayer.playPowerOnVoice(this)
             refreshMasterPowerUi()
             when {
                 EnginePrefs.getRenderScale(this) <= 0.68f ->
@@ -559,16 +634,17 @@ class MainActivity : AppCompatActivity() {
                 EnginePrefs.isDiabloMode(this) ->
                     ShizukuBooster.applyDiabloMode(this, ffPkg)
                 else ->
-                    ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
+                    ShizukuBooster.applyPrimeProFullBoost(this, ffPkg)
             }
             AxPluginManager.loadPlugins(this)
                 .filter { it.enabled }
                 .forEach { ShizukuBooster.executeSafeAxCommands(it.commands) }
             if (startEngineService(silent = true, forceShowHud = true, targetGame = ffPkg, expandDeck = false)) {
-                val launchIntent = packageManager.getLaunchIntentForPackage(ffPkg)
-                if (launchIntent != null) {
-                    startActivity(launchIntent)
+                val unlockIntent = Intent(this, UnlockLaunchActivity::class.java).apply {
+                    putExtra(UnlockLaunchActivity.EXTRA_TARGET_PACKAGE, ffPkg)
+                    putExtra(UnlockLaunchActivity.EXTRA_SPOOF_PROFILE, EnginePrefs.getSpoofProfile(this@MainActivity))
                 }
+                startActivity(unlockIntent)
             }
         }
 
@@ -591,10 +667,14 @@ class MainActivity : AppCompatActivity() {
         val weapon = EnginePrefs.getWeaponStyle(this)
         val macro = EnginePrefs.getMacroLevel(this)
 
+        val btnHybrid = findViewById<Button>(R.id.btnQuickHybrid)
         val btnOneTap = findViewById<Button>(R.id.btnQuickOneTap)
         val btnSmg = findViewById<Button>(R.id.btnQuickSmg)
-        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
-        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+
+        btnHybrid.setBackgroundColor(Color.parseColor(if (weapon == "HYBRID") "#FF2E4C" else "#181A22"))
+        btnHybrid.setTextColor(Color.parseColor(if (weapon == "HYBRID") "#FFFFFF" else "#A1A1AA"))
+        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#F59E0B" else "#181A22"))
+        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#07070A" else "#A1A1AA"))
         btnSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
         btnSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
 
@@ -619,7 +699,8 @@ class MainActivity : AppCompatActivity() {
     private fun setupSensTab() {
         val seekDpi = findViewById<SeekBar>(R.id.seekDpi)
         val tvDpiValue = findViewById<TextView>(R.id.tvDpiValue)
-        val btnPoco440 = findViewById<Button>(R.id.btnPoco440)
+        val btnPrime440 = findViewById<Button>(R.id.btnPrime440)
+        val btnWeaponHybrid = findViewById<Button>(R.id.btnWeaponHybrid)
         val btnWeaponOneTap = findViewById<Button>(R.id.btnWeaponOneTap)
         val btnWeaponSmg = findViewById<Button>(R.id.btnWeaponSmg)
         val btnAimSmooth = findViewById<Button>(R.id.btnAimSmooth)
@@ -641,9 +722,14 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        btnPoco440.setOnClickListener {
+        btnPrime440.setOnClickListener {
             EnginePrefs.setDpi(this, 440)
             seekDpi.progress = (440 - 240) / 10
+            refreshSensitivityOutput()
+        }
+
+        btnWeaponHybrid.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "HYBRID")
             refreshSensitivityOutput()
         }
 
@@ -696,10 +782,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvSens4x).text = "${sens.scope4x}"
         findViewById<TextView>(R.id.tvSensGyro).text = "${sens.gyro}"
 
+        val btnHybrid = findViewById<Button>(R.id.btnWeaponHybrid)
         val btnOneTap = findViewById<Button>(R.id.btnWeaponOneTap)
         val btnSmg = findViewById<Button>(R.id.btnWeaponSmg)
-        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
-        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+        btnHybrid.setBackgroundColor(Color.parseColor(if (weapon == "HYBRID") "#FF2E4C" else "#181A22"))
+        btnHybrid.setTextColor(Color.parseColor(if (weapon == "HYBRID") "#FFFFFF" else "#A1A1AA"))
+        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#F59E0B" else "#181A22"))
+        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#07070A" else "#A1A1AA"))
         btnSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
         btnSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
 
@@ -871,7 +960,7 @@ class MainActivity : AppCompatActivity() {
 
         btnRunDeepBoost.setOnClickListener {
             val ffPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
-            ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
+            ShizukuBooster.applyPrimeProFullBoost(this, ffPkg)
             Toast.makeText(
                 this,
                 if (ShizukuBooster.isShizukuReady()) "5-Stage Zero-Lag + Brightness Clarity Executed!"
@@ -906,6 +995,104 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshPluginsUi()
+    }
+
+    private fun openPluginConfigDialog(plugin: AxPlugin) {
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.parseColor("#0B0C10"))
+        }
+
+        var selectedScale = plugin.renderScale
+        var selectedFps = plugin.targetFps
+        var selectedTouch = plugin.touchHz
+
+        val tvScaleLbl = TextView(this).apply {
+            text = "GPU Resolution Downscale: ${String.format("%.2fx", selectedScale)}"
+            setTextColor(Color.parseColor("#F4F4F5"))
+            textSize = 12f
+        }
+        val scaleOptions = floatArrayOf(0.50f, 0.65f, 0.75f, 1.0f)
+        val btnScaleCycle = Button(this).apply {
+            text = "CHANGE SCALE (${String.format("%.2fx", selectedScale)})"
+            setBackgroundColor(Color.parseColor("#181A22"))
+            setTextColor(Color.parseColor("#10B981"))
+            setOnClickListener {
+                val idx = scaleOptions.indexOfFirst { kotlin.math.abs(it - selectedScale) < 0.04f }
+                selectedScale = scaleOptions[(idx + 1) % scaleOptions.size]
+                tvScaleLbl.text = "GPU Resolution Downscale: ${String.format("%.2fx", selectedScale)}"
+                text = "CHANGE SCALE (${String.format("%.2fx", selectedScale)})"
+            }
+        }
+
+        val fpsOptions = intArrayOf(60, 90, 120, 144)
+        val btnFpsCycle = Button(this).apply {
+            text = "TARGET FPS: ${selectedFps} FPS"
+            setBackgroundColor(Color.parseColor("#181A22"))
+            setTextColor(Color.parseColor("#F59E0B"))
+            setOnClickListener {
+                val idx = fpsOptions.indexOf(selectedFps)
+                selectedFps = fpsOptions[(idx + 1) % fpsOptions.size]
+                text = "TARGET FPS: ${selectedFps} FPS"
+            }
+        }
+
+        val btnTouchCycle = Button(this).apply {
+            text = "TOUCH SAMPLE: ${selectedTouch}Hz"
+            setBackgroundColor(Color.parseColor("#181A22"))
+            setTextColor(Color.parseColor("#38BDF8"))
+            setOnClickListener {
+                selectedTouch = if (selectedTouch >= 360) 240 else 360
+                text = "TOUCH SAMPLE: ${selectedTouch}Hz"
+            }
+        }
+
+        val swPing = Switch(this).apply {
+            text = "Wi-Fi Power-Save Lock (Zero Ping Spike)"
+            isChecked = plugin.pingLock
+            setTextColor(Color.parseColor("#F4F4F5"))
+        }
+        val swThermal = Switch(this).apply {
+            text = "Thermal Throttle Guard (Dexopt Cancel)"
+            isChecked = plugin.thermalGuard
+            setTextColor(Color.parseColor("#F4F4F5"))
+        }
+
+        container.addView(tvScaleLbl)
+        container.addView(btnScaleCycle)
+        container.addView(btnFpsCycle)
+        container.addView(btnTouchCycle)
+        container.addView(swPing)
+        container.addView(swThermal)
+
+        AlertDialog.Builder(this)
+            .setTitle("Nebula/AstraX · ${plugin.name}")
+            .setView(container)
+            .setPositiveButton("SAVE & APPLY") { _, _ ->
+                val pkg = GameDetectorHelper.findFreeFirePackage(this) ?: plugin.targetPackage
+                val updated = AxPluginManager.updatePluginConfig(
+                    this,
+                    plugin.id,
+                    selectedScale,
+                    selectedFps,
+                    selectedTouch,
+                    swPing.isChecked,
+                    swThermal.isChecked,
+                    pkg
+                )
+                if (updated != null) {
+                    ShizukuBooster.executeSafeAxCommands(updated.commands)
+                    EnginePrefs.setRenderScale(this, selectedScale)
+                    syncAllUiFromPrefs()
+                    refreshPluginsUi()
+                    Toast.makeText(this, "${updated.name} saved & applied!", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
     }
 
     private fun refreshPluginsUi() {
@@ -946,6 +1133,14 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
 
+            val cfgBtn = Button(this).apply {
+                text = "CONFIG"
+                textSize = 10f
+                setTextColor(Color.parseColor("#38BDF8"))
+                setBackgroundColor(Color.parseColor("#181A22"))
+                setOnClickListener { openPluginConfigDialog(plugin) }
+            }
+
             val toggleBtn = Button(this).apply {
                 text = if (plugin.enabled) "ON" else "OFF"
                 textSize = 11f
@@ -974,11 +1169,12 @@ class MainActivity : AppCompatActivity() {
             }
 
             topRow.addView(titleTv)
+            topRow.addView(cfgBtn)
             topRow.addView(toggleBtn)
             topRow.addView(delBtn)
 
             val descTv = TextView(this).apply {
-                text = "${plugin.description} (${plugin.commands.size} cmd)"
+                text = "${plugin.description} · ${String.format("%.2fx", plugin.renderScale)} | ${plugin.targetFps}FPS | ${plugin.commands.size} cmd"
                 setTextColor(Color.parseColor("#A1A1AA"))
                 textSize = 10.5f
                 setPadding(0, (4 * density).toInt(), 0, 0)

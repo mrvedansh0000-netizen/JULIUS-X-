@@ -84,17 +84,19 @@ export function analyzeDragHistory(
 
   // Under-drag (landing on chest/body below selected target zone)
   if ((bodyRecent >= 2 && bodyRecent >= overRecent) || avgErrorPx <= -14) {
-    const stepLift = Math.round((weaponType === 'one-tap' ? 28 : 18) * dpiNorm / touchMul);
+    const baseStep = weaponType === 'one-tap' ? 28 : weaponType === 'hybrid' ? 24 : 18;
+    const stepLift = Math.round((baseStep * dpiNorm) / touchMul);
     const nextLift = Math.min(350, currentMacro.liftPx + Math.max(12, stepLift));
     const nextSpeed = Math.max(52, currentMacro.speedMs - 9);
     const nextStage1 = Math.min(76, stage1Break + 2);
     const nextPrecision = Math.min(96, precisionLock + 4);
+    const useHook = weaponType === 'one-tap' || weaponType === 'hybrid' ? true : currentMacro.jHook;
 
     return {
       status: 'under-drag',
       headline: `Under-Drag Detected (${avgErrorPx}px short · ${hitRatePct}% Hit Rate)`,
       reason: `At ${densityDpi} DPI (${touchRateTier.toUpperCase()}), ${currentMacro.liftPx}px @ ${currentMacro.speedMs}ms stopped below ${botTargetZone.toUpperCase()} hitbox.`,
-      actionTaken: `Boosted lift to ${nextLift}px @ ${nextSpeed}ms (${nextStage1}% chest-break${weaponType === 'one-tap' ? ' + J-Hook' : ''}).`,
+      actionTaken: `Boosted lift to ${nextLift}px @ ${nextSpeed}ms (${nextStage1}% chest-break${useHook ? ' + J-Hook' : ''}).`,
       hitRatePct,
       confidencePct,
       avgErrorPx,
@@ -102,7 +104,7 @@ export function analyzeDragHistory(
         level: currentMacro.level === 'off' ? 'pro' : currentMacro.level,
         liftPx: nextLift,
         speedMs: nextSpeed,
-        jHook: weaponType === 'one-tap' ? true : currentMacro.jHook,
+        jHook: useHook,
         stage1BreakPct: nextStage1,
       },
       recommendedPrecisionLock: nextPrecision,

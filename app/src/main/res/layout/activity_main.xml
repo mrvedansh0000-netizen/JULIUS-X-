@@ -54,7 +54,7 @@
             android:layout_height="wrap_content"
             android:padding="16dp">
 
-            <!-- TAB 1: ENGINE & POCO M7 1-CLICK -->
+            <!-- TAB 1: ENGINE & PRIME PRO 1-CLICK -->
             <LinearLayout
                 android:id="@+id/tabEngine"
                 android:layout_width="match_parent"
@@ -120,7 +120,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Keep Game Turbo Floating Sidebar Ready (POCO M7 Fix)"
+                        android:text="Keep Game Turbo Floating Sidebar Ready"
                         android:textColor="#F4F4F5"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -232,6 +232,32 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnSpoofProfile"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:text="144Hz SPOOF: OFF"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnMultiCombo"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="MULTI-COMBO: OFF"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
@@ -268,13 +294,13 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="QUICK SETUP · POCO M7 + HEAD MACRO"
+                        android:text="QUICK SETUP · PRIME PRO + HYBRID MACRO"
                         android:textColor="#FF2E4C"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/tvPocoSummary"
+                        android:id="@+id/tvQuickSummary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
@@ -299,13 +325,23 @@
                         android:orientation="horizontal">
 
                         <Button
+                            android:id="@+id/btnQuickHybrid"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:text="ALL-GUN HYBRID"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
                             android:id="@+id/btnQuickOneTap"
                             android:layout_width="0dp"
                             android:layout_height="40dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:text="ONE-TAP HEAD"
-                            android:textSize="11sp"
+                            android:text="1-TAP"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
 
                         <Button
@@ -313,8 +349,8 @@
                             android:layout_width="0dp"
                             android:layout_height="40dp"
                             android:layout_weight="1"
-                            android:text="SMG SPRAY"
-                            android:textSize="11sp"
+                            android:text="SMG"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -362,14 +398,14 @@
                     </LinearLayout>
 
                     <Button
-                        android:id="@+id/btnPocoM7Auto"
+                        android:id="@+id/btnPrimeProAuto"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginTop="14dp"
                         android:backgroundTint="#FF2E4C"
-                        android:text="1-CLICK APPLY ALL (POCO M7 + MACRO)"
+                        android:text="1-CLICK APPLY ALL (PRIME PRO + HYBRID MACRO)"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <Button
@@ -378,7 +414,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="#10B981"
-                        android:text="1-CLICK LOW-END ZERO-LAG (0.65x) + PC HEAD"
+                        android:text="1-CLICK LOW-END ZERO-LAG (0.50x) + PC HEAD"
                         android:textColor="#07070A"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -389,7 +425,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="#F4F4F5"
-                        android:text="LAUNCH FREE FIRE + MACRO BUTTON"
+                        android:text="UNLOCK &amp; LAUNCH FREE FIRE"
                         android:textColor="#07070A"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -649,11 +685,11 @@
                             android:textStyle="bold" />
 
                         <Button
-                            android:id="@+id/btnPoco440"
+                            android:id="@+id/btnPrime440"
                             android:layout_width="wrap_content"
                             android:layout_height="34dp"
                             android:backgroundTint="#FF2E4C"
-                            android:text="POCO M7 (440)"
+                            android:text="PRIME PRO (440)"
                             android:textColor="#FFFFFF"
                             android:textSize="10sp" />
                     </LinearLayout>
@@ -704,13 +740,23 @@
                         android:orientation="horizontal">
 
                         <Button
+                            android:id="@+id/btnWeaponHybrid"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:text="HYBRID"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
                             android:id="@+id/btnWeaponOneTap"
                             android:layout_width="0dp"
                             android:layout_height="40dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:text="ONE-TAP HEAD"
-                            android:textSize="11sp"
+                            android:text="ONE-TAP"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
 
                         <Button
@@ -719,7 +765,7 @@
                             android:layout_height="40dp"
                             android:layout_weight="1"
                             android:text="SMG SPRAY"
-                            android:textSize="11sp"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -945,7 +991,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Smooth Graphics (GameManager 0.85x Scale)"
+                        android:text="Smooth Graphics (GameManager 0.50x-0.85x Scale)"
                         android:textColor="#F4F4F5"
                         android:textSize="12sp" />
 
@@ -984,7 +1030,7 @@
                         android:fontFamily="monospace"
                         android:lineSpacingExtra="4dp"
                         android:padding="12dp"
-                        android:text="01. cmd game set --mode performance --fps 120 --downscale 0.85\n02. cmd package bg-dexopt-job --cancel\n03. cmd wifi set-power-save-mode disabled\n04. settings put system pointer_speed 7\n05. am send-trim-memory RUNNING_LOW + kill-all"
+                        android:text="01. cmd game set --mode performance --fps 144 --downscale 0.50\n02. cmd package bg-dexopt-job --cancel\n03. cmd wifi set-power-save-mode disabled\n04. settings put system pointer_speed 7\n05. am send-trim-memory RUNNING_LOW + Ping Guard"
                         android:textColor="#A1A1AA"
                         android:textSize="10sp" />
 

@@ -1,10 +1,11 @@
 export type AimFocusMode = 'smooth' | 'head-drag' | 'flick';
-export type WeaponAimType = 'one-tap' | 'smg-spray';
+export type WeaponAimType = 'hybrid' | 'one-tap' | 'smg-spray';
 export type MacroLevel = 'off' | 'pro' | 'max';
-export type FpsExpanderTier = 'off' | '40to60' | '60to90' | '90to120';
+export type FpsExpanderTier = 'off' | '40to60' | '60to90' | '90to120' | 'spoof144';
 export type TouchRateTier = 'standard' | '240hz' | '360hz';
 export type BotTargetZone = 'head' | 'neck' | 'chest';
-export type GpuScaleTier = 'native' | 'smooth' | 'ultra-light';
+export type GpuScaleTier = 'native' | 'smooth' | 'ultra-light' | 'potato';
+export type SpoofDeviceProfile = 'off' | 's24-ultra' | 'rog8' | 'iqoo12';
 
 export interface MacroConfig {
   level: MacroLevel;
@@ -12,6 +13,14 @@ export interface MacroConfig {
   liftPx: number;
   jHook: boolean;
   stage1BreakPct?: number;
+}
+
+export interface MultiComboNode {
+  id: number;
+  label: string;
+  xPct: number;
+  yPct: number;
+  enabled: boolean;
 }
 
 export interface SensitivityProfile {
@@ -47,6 +56,43 @@ export interface DetectedGame {
   lastBoostedAt?: string;
 }
 
+export const SPOOF_DEVICE_OPTIONS: {
+  id: SpoofDeviceProfile;
+  label: string;
+  modelCode: string;
+  targetHz: number;
+  description: string;
+}[] = [
+  {
+    id: 'off',
+    label: 'Native Device',
+    modelCode: 'Stock Hardware',
+    targetHz: 120,
+    description: 'Uses your actual device hardware profile without high-FPS override.',
+  },
+  {
+    id: 's24-ultra',
+    label: 'Galaxy S24 Ultra (144 FPS)',
+    modelCode: 'SM-S928B',
+    targetHz: 144,
+    description: 'Applies GameManager 144 FPS ceiling + peak refresh override (non-root ADB; full Build.MODEL hook requires Root/LSPosed).',
+  },
+  {
+    id: 'rog8',
+    label: 'ROG Phone 8 (144 FPS)',
+    modelCode: 'ASUS_AI2401',
+    targetHz: 144,
+    description: 'Unlocks maximum GameManager frame pacing & peak refresh ceiling.',
+  },
+  {
+    id: 'iqoo12',
+    label: 'iQOO 12 Pro (144 FPS)',
+    modelCode: 'V2329A',
+    targetHz: 144,
+    description: 'High-refresh GameManager profile with ultra-low touch delay.',
+  },
+];
+
 export const GPU_SCALE_OPTIONS: {
   tier: GpuScaleTier;
   label: string;
@@ -70,10 +116,17 @@ export const GPU_SCALE_OPTIONS: {
   },
   {
     tier: 'ultra-light',
-    label: '0.65x Low-End Zero-Lag',
+    label: '0.65x Zero-Lag',
     shortLabel: '0.65x',
     scale: 0.65,
-    description: 'Cuts GPU pixel fill load by ~58% so 3GB/4GB RAM low-end phones run stutter-free.',
+    description: 'Cuts GPU pixel fill load by ~58% so 3GB/4GB RAM devices run stutter-free.',
+  },
+  {
+    tier: 'potato',
+    label: '0.50x Max-Smooth',
+    shortLabel: '0.50x',
+    scale: 0.5,
+    description: 'Extreme low-res render scale (75% less GPU load) to eliminate lag on any low-end phone.',
   },
 ];
 
@@ -98,24 +151,32 @@ export const FPS_EXPANDER_OPTIONS: {
     label: '40 → 60 FPS',
     shortLabel: '40→60',
     targetHz: 60,
-    downscale: 0.65,
-    description: 'Lowers render load (0.65x) so low-end 40 FPS phones lock steady 60 FPS safely.',
+    downscale: 0.5,
+    description: 'Drops GPU render load (0.50x) so struggling phones lock steady 60 FPS.',
   },
   {
     tier: '60to90',
     label: '60 → 90 FPS',
     shortLabel: '60→90',
     targetHz: 90,
-    downscale: 0.75,
-    description: 'Unlocks 90Hz panel sync + 0.75x scale on 90/120Hz capable screens.',
+    downscale: 0.65,
+    description: 'Unlocks 90Hz panel sync + 0.65x scale on 90/120Hz capable screens.',
   },
   {
     tier: '90to120',
     label: '90 → 120 FPS',
     shortLabel: '90→120',
     targetHz: 120,
-    downscale: 0.75,
-    description: 'Unlocks 120Hz peak refresh + 0.75x scale for ultra-fluid matches.',
+    downscale: 0.65,
+    description: 'Unlocks 120Hz peak refresh + 0.65x scale for ultra-fluid matches.',
+  },
+  {
+    tier: 'spoof144',
+    label: '144 FPS Override',
+    shortLabel: '144Hz',
+    targetHz: 144,
+    downscale: 0.65,
+    description: 'Applies GameManager 144 FPS mode & peak refresh rate for flagship/spoofed tiers.',
   },
 ];
 
@@ -162,6 +223,7 @@ export const BOT_ZONE_PROFILES: Record<
     yOffsetFromCenterPx: number;
     oneTapLiftPx: number;
     smgLiftPx: number;
+    hybridLiftPx: number;
     stage1BreakPct: number;
     note: string;
   }
@@ -173,8 +235,9 @@ export const BOT_ZONE_PROFILES: Record<
     yOffsetFromCenterPx: -26,
     oneTapLiftPx: 280,
     smgLiftPx: 185,
-    stage1BreakPct: 68,
-    note: 'PC 2-Stage curve: fast chest-break snap + soft deceleration brake inside head hitbox.',
+    hybridLiftPx: 245,
+    stage1BreakPct: 67,
+    note: 'Hybrid 2-Stage curve: fast chest-break snap + controlled head-box deceleration.',
   },
   neck: {
     zone: 'neck',
@@ -183,6 +246,7 @@ export const BOT_ZONE_PROFILES: Record<
     yOffsetFromCenterPx: -8,
     oneTapLiftPx: 215,
     smgLiftPx: 150,
+    hybridLiftPx: 190,
     stage1BreakPct: 62,
     note: 'Balanced upper-chest-to-jaw drag lift to reduce over-dragging on close targets.',
   },
@@ -193,8 +257,9 @@ export const BOT_ZONE_PROFILES: Record<
     yOffsetFromCenterPx: 14,
     oneTapLiftPx: 145,
     smgLiftPx: 115,
+    hybridLiftPx: 135,
     stage1BreakPct: 55,
-    note: 'Compact torso stability lift for close-range SMG bursts.',
+    note: 'Compact torso stability lift for close-range burst tracking.',
   },
 };
 
@@ -207,52 +272,52 @@ export function getFpsExpanderConfig(tier: FpsExpanderTier) {
 }
 
 export function getGpuScaleConfig(tier: GpuScaleTier) {
-  return GPU_SCALE_OPTIONS.find((o) => o.tier === tier) ?? GPU_SCALE_OPTIONS[1];
+  return GPU_SCALE_OPTIONS.find((o) => o.tier === tier) ?? GPU_SCALE_OPTIONS[2];
 }
 
-export const POCO_M7_PRESET = {
-  deviceName: 'POCO M7 / M7 Pro 5G',
+export const PRIME_PRO_PRESET = {
+  deviceName: 'JULIUS Prime Pro (440 DPI · Universal)',
   densityDpi: 440,
   aimMode: 'head-drag' as AimFocusMode,
-  weaponType: 'one-tap' as WeaponAimType,
+  weaponType: 'hybrid' as WeaponAimType,
   precisionLockStrength: 88,
   horizonOffsetY: -18,
   reticleScale: 1.0,
-  gpuScaleTier: 'smooth' as GpuScaleTier,
-  smoothRenderScale: 0.75,
+  gpuScaleTier: 'ultra-light' as GpuScaleTier,
+  smoothRenderScale: 0.65,
   pointerSpeed: 7,
   fpsExpanderTier: '90to120' as FpsExpanderTier,
   touchRateTier: '360hz' as TouchRateTier,
   botTargetZone: 'head' as BotTargetZone,
   macro: {
     level: 'max' as MacroLevel,
-    speedMs: 75,
-    liftPx: 280,
+    speedMs: 95,
+    liftPx: 245,
     jHook: true,
-    stage1BreakPct: 68,
+    stage1BreakPct: 67,
   },
 };
 
 export const LOW_END_ZERO_LAG_PRESET = {
-  deviceName: 'Universal Low-End (3GB–4GB RAM)',
+  deviceName: 'Universal Low-End (0.50x Extreme Zero-Lag)',
   densityDpi: 360,
   aimMode: 'head-drag' as AimFocusMode,
-  weaponType: 'one-tap' as WeaponAimType,
+  weaponType: 'hybrid' as WeaponAimType,
   precisionLockStrength: 90,
   horizonOffsetY: -18,
   reticleScale: 0.95,
-  gpuScaleTier: 'ultra-light' as GpuScaleTier,
-  smoothRenderScale: 0.65,
+  gpuScaleTier: 'potato' as GpuScaleTier,
+  smoothRenderScale: 0.5,
   pointerSpeed: 7,
   fpsExpanderTier: '40to60' as FpsExpanderTier,
   touchRateTier: '360hz' as TouchRateTier,
   botTargetZone: 'head' as BotTargetZone,
   macro: {
     level: 'max' as MacroLevel,
-    speedMs: 70,
-    liftPx: 265,
+    speedMs: 90,
+    liftPx: 235,
     jHook: true,
-    stage1BreakPct: 70,
+    stage1BreakPct: 68,
   },
 };
 
@@ -268,31 +333,31 @@ export interface WeaponClassPreset {
 
 export const WEAPON_CLASS_PRESETS: WeaponClassPreset[] = [
   {
+    id: 'all-gun-hybrid',
+    label: 'All-Gun Hybrid (1-Tap + SMG)',
+    sub: 'Merged Adaptive Head Curve',
+    densityDpi: 440,
+    aimMode: 'head-drag',
+    weaponType: 'hybrid',
+    macro: { level: 'max', speedMs: 95, liftPx: 245, jHook: true, stage1BreakPct: 67 },
+  },
+  {
     id: 'deagle-m1887',
     label: 'Desert Eagle / M1887',
     sub: 'Snap 1-Tap · High Lift',
     densityDpi: 440,
     aimMode: 'head-drag',
     weaponType: 'one-tap',
-    macro: { level: 'max', speedMs: 72, liftPx: 285, jHook: true, stage1BreakPct: 70 },
-  },
-  {
-    id: 'woodpecker-ac80',
-    label: 'Woodpecker / AC80',
-    sub: 'Mid-Range Tap',
-    densityDpi: 420,
-    aimMode: 'head-drag',
-    weaponType: 'one-tap',
-    macro: { level: 'max', speedMs: 78, liftPx: 265, jHook: true, stage1BreakPct: 68 },
+    macro: { level: 'max', speedMs: 74, liftPx: 280, jHook: true, stage1BreakPct: 70 },
   },
   {
     id: 'mp40-ump',
-    label: 'MP40 / UMP Spray',
-    sub: 'Controlled Recoil',
-    densityDpi: 400,
-    aimMode: 'smooth',
-    weaponType: 'smg-spray',
-    macro: { level: 'pro', speedMs: 145, liftPx: 185, jHook: false, stage1BreakPct: 62 },
+    label: 'MP40 / UMP / Woodpecker',
+    sub: 'Controlled Recoil Hybrid',
+    densityDpi: 420,
+    aimMode: 'head-drag',
+    weaponType: 'hybrid',
+    macro: { level: 'pro', speedMs: 110, liftPx: 215, jHook: true, stage1BreakPct: 64 },
   },
   {
     id: 'awm-sniper',
@@ -313,6 +378,24 @@ export function getRecommendedMacro(
   const zoneCfg = BOT_ZONE_PROFILES[botTargetZone];
   if (level === 'off') {
     return { level: 'off', speedMs: 110, liftPx: 200, jHook: false, stage1BreakPct: 60 };
+  }
+  if (weaponType === 'hybrid') {
+    const baseLift = zoneCfg.hybridLiftPx;
+    return level === 'max'
+      ? {
+          level: 'max',
+          speedMs: 95,
+          liftPx: baseLift,
+          jHook: true,
+          stage1BreakPct: zoneCfg.stage1BreakPct,
+        }
+      : {
+          level: 'pro',
+          speedMs: 120,
+          liftPx: Math.max(125, baseLift - 35),
+          jHook: true,
+          stage1BreakPct: zoneCfg.stage1BreakPct,
+        };
   }
   if (weaponType === 'smg-spray') {
     const baseLift = zoneCfg.smgLiftPx;
@@ -357,7 +440,7 @@ function clamp(val: number, min: number, max: number): number {
 export function generateBestSensitivity(
   densityDpi: number,
   aimModeOrSmooth: AimFocusMode | boolean,
-  weaponType: WeaponAimType = 'one-tap',
+  weaponType: WeaponAimType = 'hybrid',
   touchRateTier: TouchRateTier = 'standard',
 ): SensitivityProfile {
   const mode: AimFocusMode =
@@ -368,12 +451,14 @@ export function generateBestSensitivity(
       : aimModeOrSmooth;
 
   const baseFactor = densityDpi > 420 ? 0.92 : 1.05;
-  const weaponFactor = weaponType === 'one-tap' ? 1.06 : 0.95;
+  const weaponFactor =
+    weaponType === 'hybrid' ? 1.02 : weaponType === 'one-tap' ? 1.06 : 0.95;
   const touchMultiplier = getTouchRateMultiplier(touchRateTier);
 
   if (mode === 'head-drag') {
-    const dragMultiplier = 1.18 * weaponFactor;
-    const scopePrecision = weaponType === 'one-tap' ? 0.92 : 0.98;
+    const dragMultiplier = 1.16 * weaponFactor;
+    const scopePrecision =
+      weaponType === 'hybrid' ? 0.96 : weaponType === 'one-tap' ? 0.92 : 0.98;
     return {
       general: clamp(Math.trunc(165 * baseFactor * dragMultiplier * touchMultiplier), 50, 200),
       redDot: clamp(Math.trunc(140 * baseFactor * dragMultiplier * touchMultiplier), 40, 200),
@@ -405,7 +490,7 @@ export function generateBestSensitivity(
 }
 
 export const DPI_PRESETS = [
-  { label: 'POCO M7 Optimal (440 DPI)', dpi: 440 },
+  { label: 'Prime Pro (440 DPI)', dpi: 440 },
   { label: 'Low-End Smooth (360 DPI)', dpi: 360 },
   { label: 'Balanced FHD (400 DPI)', dpi: 400 },
   { label: 'Flagship QHD+ (480 DPI)', dpi: 480 },
@@ -418,14 +503,14 @@ export const DEFAULT_GAMES: DetectedGame[] = [
     title: 'Free Fire MAX',
     genre: 'Tactical Shooter',
     autoBoost: true,
-    targetFps: 120,
+    targetFps: 144,
   },
   {
     packageName: 'com.dts.freefireindia',
     title: 'Free Fire India',
     genre: 'Tactical Shooter',
     autoBoost: true,
-    targetFps: 120,
+    targetFps: 144,
   },
   {
     packageName: 'com.dts.freefireth',
@@ -439,7 +524,7 @@ export const DEFAULT_GAMES: DetectedGame[] = [
     title: 'Battlegrounds Mobile India',
     genre: 'Battle Royale',
     autoBoost: true,
-    targetFps: 90,
+    targetFps: 120,
   },
   {
     packageName: 'com.activision.callofduty.shooter',

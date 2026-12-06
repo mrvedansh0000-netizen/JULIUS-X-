@@ -7,8 +7,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.*
 import android.view.*
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Switch
@@ -30,6 +33,10 @@ class JuliusAutoDetectService : Service() {
     private var hudView: View? = null
     private var macroTriggerView: View? = null
     private var macroTriggerParams: WindowManager.LayoutParams? = null
+    private var comboBarView: View? = null
+    private var comboBarParams: WindowManager.LayoutParams? = null
+    private val comboNodeViews = mutableListOf<TextView>()
+    private val comboNodeParams = mutableListOf<WindowManager.LayoutParams>()
     private var crosshairView: HeadLevelCrosshairView? = null
     private var fpsMonitor: FpsMonitor? = null
     private var activeGamePackage: String? = null
@@ -50,6 +57,11 @@ class JuliusAutoDetectService : Service() {
                 if (activeGamePackage != null) showMacroTriggerOverlay()
             } else {
                 removeMacroTriggerOverlay()
+            }
+            if (EnginePrefs.isMultiComboEnabled(this@JuliusAutoDetectService)) {
+                if (activeGamePackage != null) showMultiComboOverlay()
+            } else {
+                removeMultiComboOverlay()
             }
         }
     }
@@ -124,6 +136,7 @@ class JuliusAutoDetectService : Service() {
             }
             if (EnginePrefs.isHorizonEnabled(this)) showHorizonCrosshair()
             if (EnginePrefs.getMacroLevel(this) != "OFF") showMacroTriggerOverlay()
+            if (EnginePrefs.isMultiComboEnabled(this)) showMultiComboOverlay()
         }
         return START_STICKY
     }
@@ -137,6 +150,9 @@ class JuliusAutoDetectService : Service() {
         }
         if (EnginePrefs.getMacroLevel(this) != "OFF") {
             showMacroTriggerOverlay()
+        }
+        if (EnginePrefs.isMultiComboEnabled(this)) {
+            showMultiComboOverlay()
         }
     }
 
@@ -165,8 +181,22 @@ class JuliusAutoDetectService : Service() {
         val view = LayoutInflater.from(this).inflate(R.layout.layout_julius_hud, null)
         hudView = view
 
+        val density = resources.displayMetrics.density
         val tvEdgePill = view.findViewById<TextView>(R.id.tvEdgePill)
         val panelDeck = view.findViewById<LinearLayout>(R.id.panelGameSpace)
+
+        // Game Turbo Glass Styling
+        tvEdgePill.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#E60B0C10"))
+            cornerRadii = floatArrayOf(18 * density, 18 * density, 0f, 0f, 0f, 0f, 18 * density, 18 * density)
+            setStroke((1.5f * density).toInt(), Color.parseColor("#CCFF2E4C"))
+        }
+        panelDeck.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#F0090B10"))
+            cornerRadius = 18 * density
+            setStroke((1.5f * density).toInt(), Color.parseColor("#88FF2E4C"))
+        }
+
         val btnCollapse = view.findViewById<TextView>(R.id.btnCollapseDeck)
         val btnDeckPowerOff = view.findViewById<TextView>(R.id.btnDeckPowerOff)
         val tvFps = view.findViewById<TextView>(R.id.tvHudFps)
@@ -181,9 +211,12 @@ class JuliusAutoDetectService : Service() {
         val btnDeckTouch = view.findViewById<Button>(R.id.btnDeckTouchBoost)
         val btnDeckZone = view.findViewById<Button>(R.id.btnDeckZone)
 
+        val btnAimHybrid = view.findViewById<Button>(R.id.btnDeckHybrid)
         val btnAimOneTap = view.findViewById<Button>(R.id.btnDeckOneTap)
         val btnAimSmg = view.findViewById<Button>(R.id.btnDeckSmg)
-        val btnDeckPoco = view.findViewById<Button>(R.id.btnDeckPocoM7)
+        val btnDeckPrimePro = view.findViewById<Button>(R.id.btnDeckPrimePro)
+        val btnDeckSpoof = view.findViewById<Button>(R.id.btnDeckSpoof)
+        val btnDeckCombo = view.findViewById<Button>(R.id.btnDeckCombo)
         val btnDeckGpuScale = view.findViewById<Button>(R.id.btnDeckGpuScale)
         val btnDeckZeroLag = view.findViewById<Button>(R.id.btnDeckZeroLag)
 
@@ -205,10 +238,10 @@ class JuliusAutoDetectService : Service() {
             if (expanded) {
                 tvEdgePill.visibility = View.GONE
                 panelDeck.visibility = View.VISIBLE
-                panelDeck.cameraDistance = 6000f
+                panelDeck.cameraDistance = 8000f
                 panelDeck.alpha = 0f
-                panelDeck.translationX = 64f
-                panelDeck.rotationY = 24f
+                panelDeck.translationX = 96f
+                panelDeck.rotationY = 18f
                 panelDeck.scaleX = 0.88f
                 panelDeck.scaleY = 0.92f
                 panelDeck.animate()
@@ -217,12 +250,21 @@ class JuliusAutoDetectService : Service() {
                     .rotationY(0f)
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setDuration(250L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .setDuration(280L)
+                    .setInterpolator(OvershootInterpolator(1.05f))
                     .start()
             } else {
-                panelDeck.visibility = View.GONE
-                tvEdgePill.visibility = View.VISIBLE
+                panelDeck.animate()
+                    .alpha(0f)
+                    .translationX(60f)
+                    .setDuration(150L)
+                    .withEndAction {
+                        panelDeck.visibility = View.GONE
+                        panelDeck.alpha = 1f
+                        panelDeck.translationX = 0f
+                        tvEdgePill.visibility = View.VISIBLE
+                    }
+                    .start()
             }
         }
         expandDeckCallback = { open -> updateDeckVisibility(open) }
@@ -231,6 +273,8 @@ class JuliusAutoDetectService : Service() {
             val mode = EnginePrefs.getPerfMode(this)
             val weapon = EnginePrefs.getWeaponStyle(this)
             val macro = EnginePrefs.getMacroLevel(this)
+            val spoof = EnginePrefs.getSpoofProfile(this)
+            val comboOn = EnginePrefs.isMultiComboEnabled(this)
 
             val mapping = listOf("ECO" to btnEco, "BAL" to btnBal, "RISE" to btnRise, "WILD" to btnWild)
             for ((key, btn) in mapping) {
@@ -245,8 +289,10 @@ class JuliusAutoDetectService : Service() {
                 )
             }
 
-            btnAimOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
-            btnAimOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+            btnAimHybrid.setBackgroundColor(Color.parseColor(if (weapon == "HYBRID") "#FF2E4C" else "#181A22"))
+            btnAimHybrid.setTextColor(Color.parseColor(if (weapon == "HYBRID") "#FFFFFF" else "#A1A1AA"))
+            btnAimOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#F59E0B" else "#181A22"))
+            btnAimOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#07070A" else "#A1A1AA"))
             btnAimSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
             btnAimSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
 
@@ -270,6 +316,7 @@ class JuliusAutoDetectService : Service() {
                 "40TO60" -> "40->60"
                 "60TO90" -> "60->90"
                 "90TO120" -> "90->120"
+                "SPOOF144" -> "144Hz"
                 else -> "FPS:OFF"
             }
             btnDeckFpsExp.setBackgroundColor(Color.parseColor(if (fpsTier == "OFF") "#181A22" else "#10B981"))
@@ -287,14 +334,40 @@ class JuliusAutoDetectService : Service() {
             btnDeckZone.setBackgroundColor(Color.parseColor("#FF2E4C"))
             btnDeckZone.setTextColor(Color.parseColor("#FFFFFF"))
 
+            btnDeckSpoof.text = if (spoof == "OFF") "SPOOF:OFF" else "144Hz:${spoof.take(3)}"
+            btnDeckSpoof.setBackgroundColor(Color.parseColor(if (spoof == "OFF") "#181A22" else "#10B981"))
+            btnDeckSpoof.setTextColor(Color.parseColor(if (spoof == "OFF") "#A1A1AA" else "#07070A"))
+
+            btnDeckCombo.text = if (comboOn) "COMBO:ON" else "COMBO:OFF"
+            btnDeckCombo.setBackgroundColor(Color.parseColor(if (comboOn) "#F59E0B" else "#181A22"))
+            btnDeckCombo.setTextColor(Color.parseColor(if (comboOn) "#07070A" else "#A1A1AA"))
+
             val scale = EnginePrefs.getRenderScale(this)
             btnDeckGpuScale.text = when {
+                scale <= 0.54f -> "GPU:0.50x"
                 scale <= 0.68f -> "GPU:0.65x"
                 scale <= 0.80f -> "GPU:0.75x"
                 else -> "GPU:1.0x"
             }
-            btnDeckGpuScale.setBackgroundColor(Color.parseColor(if (scale <= 0.68f) "#10B981" else if (scale <= 0.80f) "#F59E0B" else "#181A22"))
-            btnDeckGpuScale.setTextColor(Color.parseColor(if (scale <= 0.80f) "#07070A" else "#A1A1AA"))
+            btnDeckGpuScale.setBackgroundColor(
+                Color.parseColor(
+                    when {
+                        scale <= 0.54f -> "#FF2E4C"
+                        scale <= 0.68f -> "#10B981"
+                        scale <= 0.80f -> "#F59E0B"
+                        else -> "#181A22"
+                    }
+                )
+            )
+            btnDeckGpuScale.setTextColor(
+                Color.parseColor(
+                    when {
+                        scale <= 0.54f -> "#FFFFFF"
+                        scale <= 0.80f -> "#07070A"
+                        else -> "#A1A1AA"
+                    }
+                )
+            )
 
             tvHudCoachNote.text = EnginePrefs.getLastCoachNote(this)
             switchHorizon.isChecked = EnginePrefs.isHorizonEnabled(this)
@@ -303,7 +376,8 @@ class JuliusAutoDetectService : Service() {
         }
 
         refreshDeckButtons()
-        updateDeckVisibility(false)
+        panelDeck.visibility = View.GONE
+        tvEdgePill.visibility = View.VISIBLE
 
         var initialY = 0
         var initialTouchX = 0f
@@ -323,7 +397,7 @@ class JuliusAutoDetectService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dxLeft = initialTouchX - event.rawX
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (dxLeft > 32f && !swipedOpen) {
+                    if (dxLeft > 28f && !swipedOpen) {
                         swipedOpen = true
                         moved = true
                         updateDeckVisibility(true)
@@ -343,11 +417,27 @@ class JuliusAutoDetectService : Service() {
         }
 
         btnDeckFpsExp.setOnClickListener {
-            val order = listOf("OFF", "40TO60", "60TO90", "90TO120")
+            val order = listOf("OFF", "40TO60", "60TO90", "90TO120", "SPOOF144")
             val cur = EnginePrefs.getFpsExpanderTier(this)
             val next = order[(order.indexOf(cur) + 1) % order.size]
             EnginePrefs.setFpsExpanderTier(this, next)
             ShizukuBooster.applyFpsExpander(next, gamePkg, this)
+            refreshDeckButtons()
+        }
+
+        btnDeckSpoof.setOnClickListener {
+            val order = listOf("OFF", "S24_ULTRA", "ROG8", "IQOO12")
+            val cur = EnginePrefs.getSpoofProfile(this)
+            val next = order[(order.indexOf(cur) + 1) % order.size]
+            EnginePrefs.setSpoofProfile(this, next)
+            ShizukuBooster.applySpoof144Profile(this, gamePkg, next)
+            refreshDeckButtons()
+        }
+
+        btnDeckCombo.setOnClickListener {
+            val next = !EnginePrefs.isMultiComboEnabled(this)
+            EnginePrefs.setMultiComboEnabled(this, next)
+            if (next) showMultiComboOverlay() else removeMultiComboOverlay()
             refreshDeckButtons()
         }
 
@@ -374,6 +464,7 @@ class JuliusAutoDetectService : Service() {
             val next = when {
                 cur > 0.90f -> 0.75f
                 cur > 0.70f -> 0.65f
+                cur > 0.56f -> 0.50f
                 else -> 1.0f
             }
             EnginePrefs.setRenderScale(this, next)
@@ -419,6 +510,14 @@ class JuliusAutoDetectService : Service() {
             ShizukuBooster.applyPerformanceMode(this, gamePkg, "WILD")
         }
 
+        btnAimHybrid.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "HYBRID")
+            EnginePrefs.setAimMode(this, "HEAD_DRAG")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
+            refreshDeckButtons()
+            crosshairView?.syncFromPrefs(this)
+        }
+
         btnAimOneTap.setOnClickListener {
             EnginePrefs.setWeaponStyle(this, "ONE_TAP")
             EnginePrefs.setAimMode(this, "HEAD_DRAG")
@@ -435,9 +534,9 @@ class JuliusAutoDetectService : Service() {
             crosshairView?.syncFromPrefs(this)
         }
 
-        btnDeckPoco.setOnClickListener {
-            EnginePrefs.applyPocoM7ProPreset(this)
-            ShizukuBooster.applyPocoM7FullBoost(this, gamePkg)
+        btnDeckPrimePro.setOnClickListener {
+            EnginePrefs.applyPrimeProPreset(this)
+            ShizukuBooster.applyPrimeProFullBoost(this, gamePkg)
             refreshDeckButtons()
             showHorizonCrosshair()
             showMacroTriggerOverlay()
@@ -486,11 +585,15 @@ class JuliusAutoDetectService : Service() {
             val modeLabel = EnginePrefs.getPerfMode(this)
             if (hudPingTick % 3 == 0) {
                 ShizukuBooster.measurePingMs { }
+                if (ShizukuBooster.isShizukuReady()) {
+                    ShizukuBooster.pollRealGameFpsAsync(activeGamePackage ?: gamePkg)
+                }
             }
             hudPingTick++
+            val realFps = ShizukuBooster.lastGameFps?.takeIf { ShizukuBooster.isShizukuReady() } ?: fps
             val ping = ShizukuBooster.lastPingMs
-            tvEdgePill.text = "⚡ JX\n$fps FPS · ${ping}ms"
-            tvFps.text = "JULIUS X | $fps FPS · ${ping}ms ($modeLabel)"
+            tvEdgePill.text = "⚡ JX\n$realFps FPS · ${ping}ms"
+            tvFps.text = "JULIUS X | $realFps FPS · ${ping}ms ($modeLabel)"
             tvHealth.text = ShizukuBooster.getDeviceHealthStats(this)
         }
         fpsMonitor?.start()
@@ -515,6 +618,190 @@ class JuliusAutoDetectService : Service() {
         }
 
         windowManager.addView(view, params)
+    }
+
+    private fun showMultiComboOverlay() {
+        if (comboBarView != null) return
+        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        val density = resources.displayMetrics.density
+        val defaultNodePositions = listOf(180 to 460, 320 to 360, 440 to 460)
+        val nodeColors = listOf("#FF2E4C", "#F59E0B", "#10B981")
+
+        defaultNodePositions.forEachIndexed { idx, (defX, defY) ->
+            val nodeParams = WindowManager.LayoutParams(
+                (38 * density).toInt(),
+                (38 * density).toInt(),
+                layoutFlag,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                x = EnginePrefs.getComboNodeX(this@JuliusAutoDetectService, idx, defX)
+                y = EnginePrefs.getComboNodeY(this@JuliusAutoDetectService, idx, defY)
+            }
+            val nodeTv = TextView(this).apply {
+                text = "${idx + 1}"
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#FFFFFF"))
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#BB0B0C10"))
+                    setStroke((2 * density).toInt(), Color.parseColor(nodeColors[idx]))
+                }
+            }
+            var sx = 0
+            var sy = 0
+            var tx = 0f
+            var ty = 0f
+            nodeTv.setOnTouchListener { _, ev ->
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = nodeParams.x
+                        sy = nodeParams.y
+                        tx = ev.rawX
+                        ty = ev.rawY
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        nodeParams.x = (sx + (tx - ev.rawX).toInt()).coerceAtLeast(16)
+                        nodeParams.y = (sy + (ty - ev.rawY).toInt()).coerceAtLeast(24)
+                        try {
+                            windowManager.updateViewLayout(nodeTv, nodeParams)
+                        } catch (_: Exception) {
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        EnginePrefs.saveComboNodePos(this@JuliusAutoDetectService, idx, nodeParams.x, nodeParams.y)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            comboNodeViews.add(nodeTv)
+            comboNodeParams.add(nodeParams)
+            windowManager.addView(nodeTv, nodeParams)
+        }
+
+        val barParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutFlag,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.START
+            x = 40
+            y = 180
+        }
+        comboBarParams = barParams
+
+        val barTv = TextView(this).apply {
+            text = "⚡ 1-CLICK COMBO"
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+            setTextColor(Color.parseColor("#07070A"))
+            textSize = 11f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F59E0B"))
+                cornerRadius = 16 * density
+                setStroke((1.5f * density).toInt(), Color.parseColor("#FFFFFF"))
+            }
+        }
+        comboBarView = barTv
+
+        var bStartX = 0
+        var bStartY = 0
+        var bTouchX = 0f
+        var bTouchY = 0f
+        var bDragging = false
+        barTv.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    bStartX = barParams.x
+                    bStartY = barParams.y
+                    bTouchX = ev.rawX
+                    bTouchY = ev.rawY
+                    bDragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.rawX - bTouchX).toInt()
+                    val dy = (bTouchY - ev.rawY).toInt()
+                    if (abs(dx) > 12 || abs(dy) > 12) {
+                        bDragging = true
+                        barParams.x = (bStartX + dx).coerceAtLeast(16)
+                        barParams.y = (bStartY + dy).coerceAtLeast(24)
+                        try {
+                            windowManager.updateViewLayout(barTv, barParams)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!bDragging) {
+                        val macroSvc = JuliusMacroService.instance
+                        if (macroSvc == null) {
+                            Toast.makeText(this@JuliusAutoDetectService, "Enable JULIUS X Macro in Accessibility first", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val targets = comboNodeViews.map { node ->
+                                val loc = IntArray(2)
+                                node.getLocationOnScreen(loc)
+                                (loc[0] + node.width / 2f) to (loc[1] + node.height / 2f)
+                            }
+                            val delayMs = EnginePrefs.getMultiComboDelayMs(this@JuliusAutoDetectService).toLong()
+                            val totalWait = (targets.size * delayMs) + 180L
+
+                            comboNodeViews.forEachIndexed { idx, nv ->
+                                comboNodeParams[idx].flags = comboNodeParams[idx].flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                try { windowManager.updateViewLayout(nv, comboNodeParams[idx]) } catch (_: Exception) {}
+                            }
+                            barParams.flags = barParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            try { windowManager.updateViewLayout(barTv, barParams) } catch (_: Exception) {}
+
+                            handler.postDelayed({
+                                macroSvc.dispatchMultiCombo(targets, delayMs, this@JuliusAutoDetectService)
+                            }, 16L)
+
+                            handler.postDelayed({
+                                comboNodeViews.forEachIndexed { idx, nv ->
+                                    comboNodeParams[idx].flags = comboNodeParams[idx].flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                                    try { windowManager.updateViewLayout(nv, comboNodeParams[idx]) } catch (_: Exception) {}
+                                }
+                                comboBarView?.let { activeBar ->
+                                    barParams.flags = barParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                                    try { windowManager.updateViewLayout(activeBar, barParams) } catch (_: Exception) {}
+                                }
+                            }, totalWait)
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        windowManager.addView(barTv, barParams)
+    }
+
+    private fun removeMultiComboOverlay() {
+        comboBarView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+            comboBarView = null
+            comboBarParams = null
+        }
+        comboNodeViews.forEach {
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+        }
+        comboNodeViews.clear()
+        comboNodeParams.clear()
     }
 
     private fun showMacroTriggerOverlay() {
@@ -592,7 +879,6 @@ class JuliusAutoDetectService : Service() {
                             val cy = loc[1] + v.height / 2f
                             val duration = EnginePrefs.getMacroSpeedMs(this@JuliusAutoDetectService).toLong()
 
-                            // Temporarily pass touch straight through to Free Fire underneath
                             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             try {
                                 windowManager.updateViewLayout(view, params)
@@ -672,6 +958,7 @@ class JuliusAutoDetectService : Service() {
         fpsMonitor?.stop()
         removeHorizonCrosshair()
         removeMacroTriggerOverlay()
+        removeMultiComboOverlay()
         hudView?.let {
             windowManager.removeView(it)
             hudView = null
@@ -691,7 +978,7 @@ class JuliusAutoDetectService : Service() {
 
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("JULIUS X Cyber-Engine Active")
-            .setContentText("POCO M7 Zero-Lag & Side FPS Deck armed...")
+            .setContentText("Prime Pro Zero-Lag & Game Turbo Sidebar armed...")
             .setSmallIcon(R.drawable.ic_julius_x_logo)
             .build()
     }

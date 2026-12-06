@@ -76,7 +76,11 @@ object DragCoachEngine {
                 if (EnginePrefs.getMacroLevel(context) == "OFF") {
                     EnginePrefs.setMacroLevel(context, "PRO")
                 }
-                val liftDelta = ((if (weapon == "ONE_TAP") 28 else 18) * dpiNorm * touchFactor).toInt().coerceIn(10, 38)
+                val liftDelta = ((when (weapon) {
+                    "ONE_TAP" -> 28
+                    "HYBRID" -> 23
+                    else -> 18
+                }) * dpiNorm * touchFactor).toInt().coerceIn(10, 38)
                 val nextLift = (lift + liftDelta).coerceAtMost(350)
                 val nextSpeed = (speed - 8).coerceAtLeast(52)
                 val nextPrecision = (precision + 4).coerceAtMost(96)
@@ -86,7 +90,7 @@ object DragCoachEngine {
                 EnginePrefs.setMacroSpeedMs(context, nextSpeed)
                 EnginePrefs.setPrecisionLockPct(context, nextPrecision)
                 EnginePrefs.setStage1BreakPct(context, nextStage1)
-                if (weapon == "ONE_TAP") {
+                if (weapon == "ONE_TAP" || weapon == "HYBRID") {
                     EnginePrefs.setMacroJHook(context, true)
                 }
 

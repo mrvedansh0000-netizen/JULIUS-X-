@@ -131,6 +131,11 @@ include(":app")
             android:name=".MainActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".UnlockLaunchActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar" />
+
         <service
             android:name=".JuliusAutoDetectService"
             android:enabled="true"
@@ -169,7 +174,7 @@ include(":app")
     path: 'app/src/main/java/com/juliusx/gamespace/EnginePrefs.kt',
     label: 'EnginePrefs.kt',
     language: 'kotlin',
-    summary: 'SharedPreferences store syncing POCO M7 Pro preset, DPI, One-Tap/SMG curve, and overlay reticle live.',
+    summary: 'SharedPreferences store syncing Prime Pro preset, DPI, 144Hz Spoof, 0.50x GPU Scale, Multi-Combo, Hybrid curve, and HUD reticle.',
     content: `package com.juliusx.gamespace
 
 import android.content.Context
@@ -195,7 +200,7 @@ object EnginePrefs {
     }
 
     fun getWeaponStyle(context: Context): String =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("weapon_style", "ONE_TAP") ?: "ONE_TAP"
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("weapon_style", "HYBRID") ?: "HYBRID"
 
     fun setWeaponStyle(context: Context, style: String) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("weapon_style", style).apply()
@@ -219,7 +224,7 @@ object EnginePrefs {
     }
 
     fun getHorizonOffsetDp(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("horizon_offset", -16)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("horizon_offset", -18)
 
     fun setHorizonOffsetDp(context: Context, offset: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("horizon_offset", offset).apply()
@@ -280,18 +285,33 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("thermal_guard", enabled).apply()
     }
 
+    fun getSpoofProfile(context: Context): String =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("spoof_profile", "OFF") ?: "OFF"
+
+    fun setSpoofProfile(context: Context, profile: String) {
+        val nextTier = if (profile != "OFF") "SPOOF144" else getFpsExpanderTier(context)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString("spoof_profile", profile)
+            .putString("fps_expander_tier", nextTier)
+            .putBoolean("fps_120_boost", nextTier == "90TO120" || nextTier == "SPOOF144")
+            .apply()
+        notifyOverlay(context)
+    }
+
     fun getFpsExpanderTier(context: Context): String =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("fps_expander_tier", "OFF") ?: "OFF"
 
     fun setFpsExpanderTier(context: Context, tier: String) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putString("fps_expander_tier", tier)
-            .putBoolean("fps_120_boost", tier == "90TO120")
+            .putBoolean("fps_120_boost", tier == "90TO120" || tier == "SPOOF144")
             .apply()
     }
 
-    fun isFps120BoostEnabled(context: Context): Boolean =
-        getFpsExpanderTier(context) == "90TO120"
+    fun isFps120BoostEnabled(context: Context): Boolean {
+        val tier = getFpsExpanderTier(context)
+        return tier == "90TO120" || tier == "SPOOF144"
+    }
 
     fun setFps120BoostEnabled(context: Context, enabled: Boolean) {
         setFpsExpanderTier(context, if (enabled) "90TO120" else "OFF")
@@ -312,7 +332,7 @@ object EnginePrefs {
 
     fun setRenderScale(context: Context, scale: Float) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
-            .putFloat("render_scale", scale)
+            .putFloat("render_scale", scale.coerceIn(0.50f, 1.0f))
             .putBoolean("smooth_graphics", scale < 0.95f)
             .apply()
     }
@@ -332,9 +352,21 @@ object EnginePrefs {
     fun setTargetZone(context: Context, zone: String) {
         val weapon = getWeaponStyle(context)
         val liftPx = when (zone) {
-            "NECK" -> if (weapon == "SMG_SPRAY") 150 else 215
-            "CHEST" -> if (weapon == "SMG_SPRAY") 115 else 145
-            else -> if (weapon == "SMG_SPRAY") 185 else 280
+            "NECK" -> when (weapon) {
+                "SMG_SPRAY" -> 150
+                "HYBRID" -> 185
+                else -> 215
+            }
+            "CHEST" -> when (weapon) {
+                "SMG_SPRAY" -> 115
+                "HYBRID" -> 130
+                else -> 145
+            }
+            else -> when (weapon) {
+                "SMG_SPRAY" -> 185
+                "HYBRID" -> 235
+                else -> 280
+            }
         }
         val horizonDp = when (zone) {
             "NECK" -> -6
@@ -363,10 +395,10 @@ object EnginePrefs {
     }
 
     fun getPluginsJson(context: Context): String? =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("ax_plugins_json", null)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("ax_plugins_json_v2", null)
 
     fun setPluginsJson(context: Context, json: String) {
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("ax_plugins_json", json).apply()
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("ax_plugins_json_v2", json).apply()
     }
 
     fun isMaxTouchSpeed(context: Context): Boolean =
@@ -392,6 +424,8 @@ object EnginePrefs {
             level == "OFF" -> 110
             weapon == "SMG_SPRAY" && level == "MAX" -> 145
             weapon == "SMG_SPRAY" -> 185
+            weapon == "HYBRID" && level == "MAX" -> 86
+            weapon == "HYBRID" -> 108
             level == "MAX" -> 75
             else -> 95
         }
@@ -399,6 +433,8 @@ object EnginePrefs {
             level == "OFF" -> 200
             weapon == "SMG_SPRAY" && level == "MAX" -> 185
             weapon == "SMG_SPRAY" -> 155
+            weapon == "HYBRID" && level == "MAX" -> 240
+            weapon == "HYBRID" -> 205
             level == "MAX" -> 280
             else -> 235
         }
@@ -412,14 +448,14 @@ object EnginePrefs {
     }
 
     fun getMacroSpeedMs(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_speed_ms", 75)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_speed_ms", 86)
 
     fun setMacroSpeedMs(context: Context, ms: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("macro_speed_ms", ms).apply()
     }
 
     fun getMacroLiftPx(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_lift_px", 280)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_lift_px", 240)
 
     fun setMacroLiftPx(context: Context, px: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("macro_lift_px", px).apply()
@@ -430,6 +466,36 @@ object EnginePrefs {
 
     fun setMacroJHook(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("macro_j_hook", enabled).apply()
+    }
+
+    fun isMultiComboEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("multi_combo_enabled", false)
+
+    fun setMultiComboEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("multi_combo_enabled", enabled).apply()
+        notifyOverlay(context)
+    }
+
+    fun getMultiComboDelayMs(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("multi_combo_delay_ms", 45)
+
+    fun setMultiComboDelayMs(context: Context, delayMs: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putInt("multi_combo_delay_ms", delayMs.coerceIn(20, 140))
+            .apply()
+    }
+
+    fun getComboNodeX(context: Context, idx: Int, defaultX: Int): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("combo_node_\${idx}_x", defaultX)
+
+    fun getComboNodeY(context: Context, idx: Int, defaultY: Int): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("combo_node_\${idx}_y", defaultY)
+
+    fun saveComboNodePos(context: Context, idx: Int, x: Int, y: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putInt("combo_node_\${idx}_x", x)
+            .putInt("combo_node_\${idx}_y", y)
+            .apply()
     }
 
     fun isAutoCoachEnabled(context: Context): Boolean =
@@ -488,7 +554,8 @@ object EnginePrefs {
                 .putBoolean("diablo_mode", true)
                 .putBoolean("engine_master_on", true)
                 .putBoolean("thermal_guard", true)
-                .putString("fps_expander_tier", "90TO120")
+                .putString("spoof_profile", "S24_ULTRA")
+                .putString("fps_expander_tier", "SPOOF144")
                 .putBoolean("fps_120_boost", true)
                 .putString("touch_boost_tier", "360HZ")
                 .putBoolean("smooth_graphics", true)
@@ -496,13 +563,14 @@ object EnginePrefs {
                 .putBoolean("dnd_enabled", true)
                 .putBoolean("display_clarity", true)
                 .putString("perf_mode", "WILD")
+                .putString("weapon_style", "HYBRID")
                 .putString("macro_level", "MAX")
-                .putInt("macro_speed_ms", 75)
-                .putInt("macro_lift_px", 280)
+                .putInt("macro_speed_ms", 86)
+                .putInt("macro_lift_px", 240)
                 .putInt("stage1_break_pct", 68)
-                .putFloat("render_scale", 0.75f)
+                .putFloat("render_scale", 0.50f)
                 .putBoolean("macro_j_hook", true)
-                .putString("last_coach_note", "DIABLO MODE ON · 90->120 FPS + 360Hz Touch + Thermal Guard")
+                .putString("last_coach_note", "DIABLO MODE ON · 144Hz Spoof + 0.50x Ultra Smooth + Thermal Guard")
                 .apply()
         } else {
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
@@ -517,6 +585,7 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean("engine_master_on", false)
             .putBoolean("diablo_mode", false)
+            .putString("spoof_profile", "OFF")
             .putString("fps_expander_tier", "OFF")
             .putBoolean("fps_120_boost", false)
             .putString("touch_boost_tier", "OFF")
@@ -527,6 +596,7 @@ object EnginePrefs {
             .putInt("stage1_break_pct", 68)
             .putBoolean("dnd_enabled", false)
             .putBoolean("display_clarity", false)
+            .putBoolean("multi_combo_enabled", false)
             .putString("perf_mode", "BAL")
             .putString("macro_level", "OFF")
             .apply()
@@ -538,9 +608,9 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putInt("dpi", 360)
             .putString("aim_mode", "HEAD_DRAG")
-            .putString("weapon_style", "ONE_TAP")
+            .putString("weapon_style", "HYBRID")
             .putString("target_zone", "HEAD")
-            .putString("perf_mode", "RISE")
+            .putString("perf_mode", "WILD")
             .putInt("precision_lock", 90)
             .putInt("horizon_offset", -18)
             .putFloat("reticle_scale", 1.0f)
@@ -548,7 +618,7 @@ object EnginePrefs {
             .putBoolean("horizon_enabled", true)
             .putBoolean("circular_enabled", true)
             .putBoolean("smooth_graphics", true)
-            .putFloat("render_scale", 0.65f)
+            .putFloat("render_scale", 0.50f)
             .putBoolean("thermal_guard", true)
             .putBoolean("diablo_mode", false)
             .putString("fps_expander_tier", "40TO60")
@@ -561,21 +631,21 @@ object EnginePrefs {
             .putBoolean("engine_master_on", true)
             .putBoolean("always_show_floating", true)
             .putString("macro_level", "MAX")
-            .putInt("macro_speed_ms", 70)
-            .putInt("macro_lift_px", 265)
+            .putInt("macro_speed_ms", 86)
+            .putInt("macro_lift_px", 240)
             .putInt("stage1_break_pct", 70)
             .putBoolean("macro_j_hook", true)
-            .putString("last_coach_note", "LOW-END 0.65x ZERO-LAG + PC HEAD ARMED (360 DPI)")
+            .putString("last_coach_note", "0.50x EXTREME ZERO-LAG + ALL-GUN HYBRID ARMED (360 DPI)")
             .apply()
-        AxPluginManager.enablePluginById(context, "ax-zero-lag-pc-head")
+        AxPluginManager.enablePluginById(context, "ax-julius-prime-all-in-one")
         notifyOverlay(context)
     }
 
-    fun applyPocoM7ProPreset(context: Context) {
+    fun applyPrimeProPreset(context: Context) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putInt("dpi", 440)
             .putString("aim_mode", "HEAD_DRAG")
-            .putString("weapon_style", "ONE_TAP")
+            .putString("weapon_style", "HYBRID")
             .putString("target_zone", "HEAD")
             .putString("perf_mode", "WILD")
             .putInt("precision_lock", 86)
@@ -585,9 +655,10 @@ object EnginePrefs {
             .putBoolean("horizon_enabled", true)
             .putBoolean("circular_enabled", true)
             .putBoolean("smooth_graphics", true)
-            .putFloat("render_scale", 0.75f)
+            .putFloat("render_scale", 0.65f)
             .putBoolean("thermal_guard", true)
-            .putString("fps_expander_tier", "90TO120")
+            .putString("spoof_profile", "S24_ULTRA")
+            .putString("fps_expander_tier", "SPOOF144")
             .putBoolean("fps_120_boost", true)
             .putString("touch_boost_tier", "360HZ")
             .putBoolean("max_touch_speed", true)
@@ -597,12 +668,12 @@ object EnginePrefs {
             .putBoolean("engine_master_on", true)
             .putBoolean("always_show_floating", true)
             .putString("macro_level", "MAX")
-            .putInt("macro_speed_ms", 75)
-            .putInt("macro_lift_px", 280)
+            .putInt("macro_speed_ms", 86)
+            .putInt("macro_lift_px", 240)
             .putInt("stage1_break_pct", 68)
             .putBoolean("macro_j_hook", true)
-            .putString("last_coach_note", "POCO M7 Pro + 90->120 FPS + 360Hz Touch Armed (440 DPI)")
-            .putBoolean("poco_m7_applied", true)
+            .putString("last_coach_note", "Prime Pro + 144Hz Spoof + All-Gun Hybrid Armed (440 DPI)")
+            .putBoolean("prime_pro_applied", true)
             .apply()
         notifyOverlay(context)
     }
@@ -641,6 +712,82 @@ object CyberVoicePlayer {
 
     fun playDiabloIgnition(@Suppress("UNUSED_PARAMETER") context: Context) {
         playSynthSequence(baseRoot = 196.0, isDiablo = true)
+    }
+
+    fun playUnlockImpact(@Suppress("UNUSED_PARAMETER") context: Context) {
+        val t = Thread {
+            var track: AudioTrack? = null
+            try {
+                val sampleRate = 44100
+                val durationSec = 1.25
+                val numSamples = (sampleRate * durationSec).toInt()
+                val buffer = ShortArray(numSamples)
+
+                var subPhase = 0.0
+                val brassFreqs = doubleArrayOf(98.0, 146.83, 196.0, 293.66, 392.0)
+                val brassPhases = DoubleArray(brassFreqs.size)
+
+                for (i in 0 until numSamples) {
+                    val sec = i.toDouble() / sampleRate
+                    val progress = sec / durationSec
+
+                    // Theater deep bass impact slam
+                    val subFreq = 148.0 * exp(-sec * 3.1) + 42.0
+                    subPhase += 2.0 * PI * subFreq / sampleRate
+                    val subEnv = if (sec < 0.015) sec / 0.015 else exp(-(sec - 0.015) * 2.4)
+                    val subSlam = sin(subPhase) * subEnv * 0.56
+
+                    // Rising cinema fifths brass fanfare
+                    var brass = 0.0
+                    for (idx in brassFreqs.indices) {
+                        val f = brassFreqs[idx] * (0.985 + 0.018 * progress)
+                        brassPhases[idx] += 2.0 * PI * f / sampleRate
+                        val entry = 0.06 + idx * 0.05
+                        if (sec >= entry) {
+                            val el = sec - entry
+                            val env = if (el < 0.08) el / 0.08 else exp(-(el - 0.08) * 1.9)
+                            val sawLike = sin(brassPhases[idx]) * 0.65 + sin(brassPhases[idx] * 2.0) * 0.25 + sin(brassPhases[idx] * 3.0) * 0.1
+                            brass += sawLike * env * 0.14
+                        }
+                    }
+
+                    val mixed = (subSlam + brass).coerceIn(-0.94, 0.94)
+                    buffer[i] = (mixed * Short.MAX_VALUE).toInt()
+                        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                        .toShort()
+                }
+
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                val format = AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(buffer.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+
+                track.write(buffer, 0, buffer.size)
+                track.play()
+                Thread.sleep(1320L)
+            } catch (_: Exception) {
+            } finally {
+                try {
+                    track?.stop()
+                    track?.release()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        t.isDaemon = true
+        t.start()
     }
 
     private fun playSynthSequence(baseRoot: Double, isDiablo: Boolean) {
@@ -734,7 +881,7 @@ object CyberVoicePlayer {
     path: 'app/src/main/java/com/juliusx/gamespace/AxPluginManager.kt',
     label: 'AxPluginManager.kt',
     language: 'kotlin',
-    summary: 'Safe AX Manager plugin loader (.ax/.json/.sh/.txt), command sanitizer blocking root/destructive scripts, and ON/OFF state persistence.',
+    summary: 'Nebula/AstraX-style interactive AX plugin manager (2 consolidated All-in-One modules + inside-plugin config + am kill-all guard).',
     content: `package com.juliusx.gamespace
 
 import android.content.Context
@@ -746,79 +893,95 @@ data class AxPlugin(
     val name: String,
     val description: String,
     val commands: List<String>,
-    val enabled: Boolean
+    val enabled: Boolean,
+    val renderScale: Float = 0.65f,
+    val targetFps: Int = 90,
+    val touchHz: Int = 360,
+    val pingLock: Boolean = true,
+    val thermalGuard: Boolean = true,
+    val targetPackage: String = "com.dts.freefiremax"
 )
 
 object AxPluginManager {
 
     private val UNSAFE_PATTERNS = listOf(
         "rm -", "rm/", "dd if=", "mkfs", "reboot", "shutdown",
-        "format ", "su -c", "/dev/block", "voltage", "magisk", "chmod 777 /"
+        "format ", "su -c", "/dev/block", "voltage", "magisk", "chmod 777 /",
+        "am kill-all", "killall"
     )
+
+    fun buildCommandsFromConfig(
+        renderScale: Float,
+        targetFps: Int,
+        touchHz: Int,
+        pingLock: Boolean,
+        thermalGuard: Boolean,
+        targetPackage: String
+    ): List<String> {
+        val pkg = targetPackage.ifBlank { "com.dts.freefiremax" }
+        val cleanScale = String.format(java.util.Locale.US, "%.2f", renderScale.coerceIn(0.50f, 1.0f))
+        val fps = targetFps.coerceIn(60, 144)
+        val cmds = mutableListOf(
+            "cmd game set --mode performance --fps \$fps --downscale \$cleanScale \$pkg",
+            "settings put system peak_refresh_rate \${fps}.0",
+            "settings put system pointer_speed \${if (touchHz >= 360) 7 else 5}",
+            "settings put secure long_press_timeout \${if (touchHz >= 360) 170 else 210}",
+            "settings put global window_animation_scale 0.0",
+            "settings put global transition_animation_scale 0.0"
+        )
+        if (pingLock) {
+            cmds.add("cmd wifi set-power-save-mode disabled")
+            cmds.add("dumpsys deviceidle whitelist +\$pkg")
+            cmds.add("am set-standby-bucket \$pkg active")
+        }
+        if (thermalGuard) {
+            cmds.add("cmd package bg-dexopt-job --cancel")
+            cmds.add("cmd content set-sync-automatically false")
+        }
+        cmds.add("am send-trim-memory \$pkg RUNNING_LOW")
+        return cmds
+    }
 
     private val STARTER_PLUGINS = listOf(
         AxPlugin(
-            id = "ax-zero-lag-pc-head",
-            name = "AX Zero-Lag + PC Head Extreme",
-            description = "0.65x GPU downscale, 360Hz touch snap, zero window anims & deep RAM trim for low-end zero-lag.",
-            commands = listOf(
-                "cmd game set --mode performance --fps 60 --downscale 0.65 com.dts.freefiremax",
-                "settings put system pointer_speed 7",
-                "settings put secure long_press_timeout 180",
-                "settings put global window_animation_scale 0.0",
-                "settings put global transition_animation_scale 0.0",
-                "cmd package bg-dexopt-job --cancel",
-                "am send-trim-memory com.dts.freefiremax RUNNING_LOW",
-                "am kill-all"
+            id = "ax-julius-prime-all-in-one",
+            name = "AX Nebula Prime · All-in-One",
+            description = "Unified Nebula/AstraX pack: 0.50x-1.0x GPU downscale, 144Hz override, 360Hz touch snap, zero-ping lock & thermal guard.",
+            commands = buildCommandsFromConfig(
+                renderScale = 0.50f,
+                targetFps = 144,
+                touchHz = 360,
+                pingLock = true,
+                thermalGuard = true,
+                targetPackage = "com.dts.freefiremax"
             ),
-            enabled = false
+            enabled = false,
+            renderScale = 0.50f,
+            targetFps = 144,
+            touchHz = 360,
+            pingLock = true,
+            thermalGuard = true,
+            targetPackage = "com.dts.freefiremax"
         ),
         AxPlugin(
             id = "ax-axel-smooth-head",
-            name = "AXEL Smooth Headshot + Ping Lock",
-            description = "Safe Android port of Smooth by AXEL: Wi-Fi power-save lock, instant 180ms touch snap, 0.0x window lag & Free Fire RAM trim.",
-            commands = listOf(
-                "cmd wifi set-power-save-mode disabled",
-                "settings put system pointer_speed 7",
-                "settings put secure long_press_timeout 180",
-                "settings put global window_animation_scale 0.0",
-                "cmd package bg-dexopt-job --cancel",
-                "am send-trim-memory com.dts.freefiremax RUNNING_LOW",
-                "am send-trim-memory com.dts.freefireth RUNNING_LOW"
+            name = "AstraX x AXEL · Smooth Headshot",
+            description = "Balanced 0.65x smooth graphics + ping lock + instant 170ms touch snap for consistent head drag.",
+            commands = buildCommandsFromConfig(
+                renderScale = 0.65f,
+                targetFps = 90,
+                touchHz = 360,
+                pingLock = true,
+                thermalGuard = true,
+                targetPackage = "com.dts.freefiremax"
             ),
-            enabled = false
-        ),
-        AxPlugin(
-            id = "ax-120hz-sync",
-            name = "AX 90->120Hz Refresh Sync",
-            description = "Pushes 90Hz/120Hz capable displays to 120Hz refresh target safely.",
-            commands = listOf(
-                "settings put system peak_refresh_rate 120.0",
-                "settings put system min_refresh_rate 120.0"
-            ),
-            enabled = false
-        ),
-        AxPlugin(
-            id = "ax-thermal-cool",
-            name = "AX Thermal Throttle Guard",
-            description = "Halts background dexopt & auto-sync to prevent SoC heat spikes.",
-            commands = listOf(
-                "cmd package bg-dexopt-job --cancel",
-                "cmd content set-sync-automatically false",
-                "cmd power set-fixed-performance-mode-enabled false"
-            ),
-            enabled = false
-        ),
-        AxPlugin(
-            id = "ax-smooth-tex",
-            name = "AX Ultra-Smooth Graphics 0.75x",
-            description = "0.75x frame scaling + 0.0x animations for steady high FPS.",
-            commands = listOf(
-                "cmd game set --mode performance --fps 120 --downscale 0.75 com.dts.freefiremax",
-                "settings put global window_animation_scale 0.0",
-                "settings put global transition_animation_scale 0.0"
-            ),
-            enabled = false
+            enabled = false,
+            renderScale = 0.65f,
+            targetFps = 90,
+            touchHz = 360,
+            pingLock = true,
+            thermalGuard = true,
+            targetPackage = "com.dts.freefiremax"
         )
     )
 
@@ -850,7 +1013,13 @@ object AxPluginManager {
                         name = obj.optString("name", "AX Plugin"),
                         description = obj.optString("description", "Custom AX Manager plugin"),
                         commands = cmds,
-                        enabled = obj.optBoolean("enabled", false)
+                        enabled = obj.optBoolean("enabled", false),
+                        renderScale = obj.optDouble("renderScale", 0.65).toFloat().coerceIn(0.50f, 1.0f),
+                        targetFps = obj.optInt("targetFps", 90).coerceIn(60, 144),
+                        touchHz = obj.optInt("touchHz", 360),
+                        pingLock = obj.optBoolean("pingLock", true),
+                        thermalGuard = obj.optBoolean("thermalGuard", true),
+                        targetPackage = obj.optString("targetPackage", "com.dts.freefiremax")
                     )
                 )
             }
@@ -882,12 +1051,52 @@ object AxPluginManager {
             obj.put("name", p.name)
             obj.put("description", p.description)
             obj.put("enabled", p.enabled)
+            obj.put("renderScale", p.renderScale.toDouble())
+            obj.put("targetFps", p.targetFps)
+            obj.put("touchHz", p.touchHz)
+            obj.put("pingLock", p.pingLock)
+            obj.put("thermalGuard", p.thermalGuard)
+            obj.put("targetPackage", p.targetPackage)
             val cmds = JSONArray()
             p.commands.forEach { cmds.put(it) }
             obj.put("commands", cmds)
             arr.put(obj)
         }
         EnginePrefs.setPluginsJson(context, arr.toString())
+    }
+
+    fun updatePluginConfig(
+        context: Context,
+        pluginId: String,
+        renderScale: Float,
+        targetFps: Int,
+        touchHz: Int,
+        pingLock: Boolean,
+        thermalGuard: Boolean,
+        targetPackage: String
+    ): AxPlugin? {
+        val list = loadPlugins(context).toMutableList()
+        var updated: AxPlugin? = null
+        for (i in list.indices) {
+            if (list[i].id == pluginId) {
+                val cleanScale = renderScale.coerceIn(0.50f, 1.0f)
+                val cmds = buildCommandsFromConfig(cleanScale, targetFps, touchHz, pingLock, thermalGuard, targetPackage)
+                updated = list[i].copy(
+                    renderScale = cleanScale,
+                    targetFps = targetFps,
+                    touchHz = touchHz,
+                    pingLock = pingLock,
+                    thermalGuard = thermalGuard,
+                    targetPackage = targetPackage,
+                    commands = cmds,
+                    enabled = true
+                )
+                list[i] = updated
+                break
+            }
+        }
+        savePlugins(context, list)
+        return updated
     }
 
     fun parsePluginInput(fallbackName: String, rawText: String): Pair<AxPlugin?, String> {
@@ -929,7 +1138,7 @@ object AxPluginManager {
         val safeCmds = cleaned.filter { isCommandSafe(it) }
         val blockedCount = cleaned.size - safeCmds.size
         if (safeCmds.isEmpty()) {
-            return null to "Blocked unsafe root/destructive commands for device protection."
+            return null to "Blocked unsafe root/destructive/ping-killer commands."
         }
 
         val plugin = AxPlugin(
@@ -940,9 +1149,9 @@ object AxPluginManager {
             enabled = false
         )
         return plugin to if (blockedCount > 0) {
-            "Loaded safely (\$blockedCount unsafe command(s) filtered out)."
+            "Loaded safely (\$blockedCount unsafe/ping-spike command(s) filtered out)."
         } else {
-            "AX Plugin added! Tap ON to activate."
+            "AX Plugin added! Tap CONFIG or ON."
         }
     }
 
@@ -1078,7 +1287,11 @@ object DragCoachEngine {
                 if (EnginePrefs.getMacroLevel(context) == "OFF") {
                     EnginePrefs.setMacroLevel(context, "PRO")
                 }
-                val liftDelta = ((if (weapon == "ONE_TAP") 28 else 18) * dpiNorm * touchFactor).toInt().coerceIn(10, 38)
+                val liftDelta = ((when (weapon) {
+                    "ONE_TAP" -> 28
+                    "HYBRID" -> 23
+                    else -> 18
+                }) * dpiNorm * touchFactor).toInt().coerceIn(10, 38)
                 val nextLift = (lift + liftDelta).coerceAtMost(350)
                 val nextSpeed = (speed - 8).coerceAtLeast(52)
                 val nextPrecision = (precision + 4).coerceAtMost(96)
@@ -1088,7 +1301,7 @@ object DragCoachEngine {
                 EnginePrefs.setMacroSpeedMs(context, nextSpeed)
                 EnginePrefs.setPrecisionLockPct(context, nextPrecision)
                 EnginePrefs.setStage1BreakPct(context, nextStage1)
-                if (weapon == "ONE_TAP") {
+                if (weapon == "ONE_TAP" || weapon == "HYBRID") {
                     EnginePrefs.setMacroJHook(context, true)
                 }
 
@@ -1272,6 +1485,24 @@ class JuliusMacroService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(fallbackPath, 0L, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         dispatchGesture(gesture, null, null)
+    }
+
+    fun dispatchMultiCombo(nodes: List<Pair<Float, Float>>, delayMs: Long, context: Context) {
+        if (nodes.isEmpty()) return
+        val stepDelay = delayMs.coerceIn(20L, 140L)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        nodes.forEachIndexed { index, (x, y) ->
+            mainHandler.postDelayed({
+                if (index == 0) {
+                    triggerHeadDrag(x, y, context)
+                } else {
+                    val tapPath = Path().apply { moveTo(x, y) }
+                    val tapStroke = GestureDescription.StrokeDescription(tapPath, 0L, 28L)
+                    val tapGesture = GestureDescription.Builder().addStroke(tapStroke).build()
+                    dispatchGesture(tapGesture, null, null)
+                }
+            }, index * stepDelay)
+        }
     }
 }
 `,
@@ -1612,6 +1843,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import rikka.shizuku.Shizuku
 
@@ -1623,7 +1855,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLiveHealth: TextView
     private lateinit var frameGraphView: FrameGraphView
     private lateinit var tvDetectedGames: TextView
-    private lateinit var tvPocoSummary: TextView
+    private lateinit var tvQuickSummary: TextView
     private lateinit var btnMasterPower: Button
     private lateinit var tvMasterPowerState: TextView
     private lateinit var mainCyber3dCore: Cyber3DCoreView
@@ -1634,10 +1866,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDiabloMode: Button
     private lateinit var btnThermalGuard: Button
     private lateinit var btnFpsExpander: Button
+    private lateinit var btnSpoofProfile: Button
     private lateinit var btnTouchBoost: Button
     private lateinit var btnTargetZone: Button
     private lateinit var btnSmoothGfxQuick: Button
     private lateinit var btnGpuScale: Button
+    private lateinit var btnMultiCombo: Button
     private lateinit var switchAutoResetExit: Switch
     private lateinit var btnResetNow: Button
     private lateinit var llPluginList: LinearLayout
@@ -1702,7 +1936,7 @@ class MainActivity : AppCompatActivity() {
         tvLiveHealth = findViewById(R.id.tvLiveHealth)
         frameGraphView = findViewById(R.id.frameGraphView)
         tvDetectedGames = findViewById(R.id.tvDetectedGames)
-        tvPocoSummary = findViewById(R.id.tvPocoSummary)
+        tvQuickSummary = findViewById(R.id.tvQuickSummary)
         btnMasterPower = findViewById(R.id.btnMasterPower)
         tvMasterPowerState = findViewById(R.id.tvMasterPowerState)
         mainCyber3dCore = findViewById(R.id.mainCyber3dCore)
@@ -1710,10 +1944,12 @@ class MainActivity : AppCompatActivity() {
         btnDiabloMode = findViewById(R.id.btnDiabloMode)
         btnThermalGuard = findViewById(R.id.btnThermalGuard)
         btnFpsExpander = findViewById(R.id.btnFpsExpander)
+        btnSpoofProfile = findViewById(R.id.btnSpoofProfile)
         btnTouchBoost = findViewById(R.id.btnTouchBoost)
         btnTargetZone = findViewById(R.id.btnTargetZone)
         btnSmoothGfxQuick = findViewById(R.id.btnSmoothGfxQuick)
         btnGpuScale = findViewById(R.id.btnGpuScale)
+        btnMultiCombo = findViewById(R.id.btnMultiCombo)
         switchAutoResetExit = findViewById(R.id.switchAutoResetExit)
         btnResetNow = findViewById(R.id.btnResetNow)
         llPluginList = findViewById(R.id.llPluginList)
@@ -1736,17 +1972,23 @@ class MainActivity : AppCompatActivity() {
         selectTab(0)
 
         fpsMonitor = FpsMonitor { fps ->
-            if (fpsSamples.size >= 30) fpsSamples.removeFirst()
-            fpsSamples.addLast(fps)
-            val low1Pct = fpsSamples.minOrNull() ?: fps
+            val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
             if (pingTickCounter % 3 == 0) {
                 ShizukuBooster.measurePingMs { }
+                if (ShizukuBooster.isShizukuReady()) {
+                    ShizukuBooster.pollRealGameFpsAsync(targetPkg)
+                }
             }
             pingTickCounter++
+            val realFps = ShizukuBooster.lastGameFps?.takeIf { ShizukuBooster.isShizukuReady() } ?: fps
+            val srcTag = if (ShizukuBooster.lastGameFps != null && ShizukuBooster.isShizukuReady()) "GFX" else "DSP"
+            if (fpsSamples.size >= 30) fpsSamples.removeFirst()
+            fpsSamples.addLast(realFps)
+            val low1Pct = fpsSamples.minOrNull() ?: realFps
             val ping = ShizukuBooster.lastPingMs
-            tvLiveFps.text = "\$fps FPS  ·  1% Low \$low1Pct  ·  \${ping}ms"
+            tvLiveFps.text = "\$realFps FPS (\$srcTag) · 1% Low \$low1Pct · \${ping}ms"
             tvLiveHealth.text = ShizukuBooster.getDeviceHealthStats(this)
-            frameGraphView.pushFps(fps)
+            frameGraphView.pushFps(realFps)
         }
         fpsMonitor?.start()
     }
@@ -1832,9 +2074,11 @@ class MainActivity : AppCompatActivity() {
         val diablo = EnginePrefs.isDiabloMode(this)
         val thermal = EnginePrefs.isThermalGuardEnabled(this)
         val fpsTier = EnginePrefs.getFpsExpanderTier(this)
+        val spoof = EnginePrefs.getSpoofProfile(this)
         val touchTier = EnginePrefs.getTouchBoostTier(this)
         val targetZone = EnginePrefs.getTargetZone(this)
         val smooth = EnginePrefs.isSmoothGraphics(this)
+        val multiCombo = EnginePrefs.isMultiComboEnabled(this)
 
         btnDiabloMode.text = if (diablo) "DIABLO MODE: ON" else "DIABLO MODE: OFF"
         btnDiabloMode.setBackgroundColor(Color.parseColor(if (diablo) "#FF2E4C" else "#181A22"))
@@ -1848,12 +2092,23 @@ class MainActivity : AppCompatActivity() {
             "40TO60" -> "FPS EXP: 40->60"
             "60TO90" -> "FPS EXP: 60->90"
             "90TO120" -> "FPS EXP: 90->120"
+            "SPOOF144" -> "FPS EXP: 144Hz"
             else -> "FPS EXP: OFF"
         }
         val fpsOn = fpsTier != "OFF"
         btnFpsExpander.text = fpsLabel
         btnFpsExpander.setBackgroundColor(Color.parseColor(if (fpsOn) "#F59E0B" else "#181A22"))
         btnFpsExpander.setTextColor(Color.parseColor(if (fpsOn) "#07070A" else "#A1A1AA"))
+
+        val spoofOn = spoof != "OFF"
+        btnSpoofProfile.text = when (spoof) {
+            "S24_ULTRA" -> "SPOOF: S24 ULTRA (144Hz)"
+            "ROG8" -> "SPOOF: ROG 8 PRO (144Hz)"
+            "IQOO12" -> "SPOOF: iQOO 12 (144Hz)"
+            else -> "144Hz SPOOF: OFF"
+        }
+        btnSpoofProfile.setBackgroundColor(Color.parseColor(if (spoofOn) "#10B981" else "#181A22"))
+        btnSpoofProfile.setTextColor(Color.parseColor(if (spoofOn) "#07070A" else "#A1A1AA"))
 
         val touchOn = touchTier != "OFF"
         btnTouchBoost.text = when (touchTier) {
@@ -1874,6 +2129,7 @@ class MainActivity : AppCompatActivity() {
 
         val scale = EnginePrefs.getRenderScale(this)
         btnGpuScale.text = when {
+            scale <= 0.54f -> "GPU: 0.50x EXTREME"
             scale <= 0.68f -> "GPU: 0.65x ZERO-LAG"
             scale <= 0.80f -> "GPU: 0.75x SMOOTH"
             else -> "GPU: 1.0x NATIVE"
@@ -1881,13 +2137,26 @@ class MainActivity : AppCompatActivity() {
         btnGpuScale.setBackgroundColor(
             Color.parseColor(
                 when {
+                    scale <= 0.54f -> "#FF2E4C"
                     scale <= 0.68f -> "#10B981"
                     scale <= 0.80f -> "#F59E0B"
                     else -> "#181A22"
                 }
             )
         )
-        btnGpuScale.setTextColor(Color.parseColor(if (scale <= 0.80f) "#07070A" else "#A1A1AA"))
+        btnGpuScale.setTextColor(
+            Color.parseColor(
+                when {
+                    scale <= 0.54f -> "#FFFFFF"
+                    scale <= 0.80f -> "#07070A"
+                    else -> "#A1A1AA"
+                }
+            )
+        )
+
+        btnMultiCombo.text = if (multiCombo) "MULTI-COMBO: ON (\${EnginePrefs.getMultiComboDelayMs(this)}ms)" else "MULTI-COMBO: OFF"
+        btnMultiCombo.setBackgroundColor(Color.parseColor(if (multiCombo) "#F59E0B" else "#181A22"))
+        btnMultiCombo.setTextColor(Color.parseColor(if (multiCombo) "#07070A" else "#A1A1AA"))
 
         switchAutoResetExit.isChecked = EnginePrefs.isAutoResetOnClose(this)
     }
@@ -1897,12 +2166,13 @@ class MainActivity : AppCompatActivity() {
         val switchAlwaysFloating = findViewById<Switch>(R.id.switchAlwaysFloating)
         val btnConnectShizuku = findViewById<Button>(R.id.btnConnectShizuku)
         val btnEnableMacroAssist = findViewById<Button>(R.id.btnEnableMacroAssist)
+        val btnQuickHybrid = findViewById<Button>(R.id.btnQuickHybrid)
         val btnQuickOneTap = findViewById<Button>(R.id.btnQuickOneTap)
         val btnQuickSmg = findViewById<Button>(R.id.btnQuickSmg)
         val btnMacroOff = findViewById<Button>(R.id.btnMacroOff)
         val btnMacroPro = findViewById<Button>(R.id.btnMacroPro)
         val btnMacroMax = findViewById<Button>(R.id.btnMacroMax)
-        val btnPocoM7Auto = findViewById<Button>(R.id.btnPocoM7Auto)
+        val btnPrimeProAuto = findViewById<Button>(R.id.btnPrimeProAuto)
         val btnZeroLagPcHead = findViewById<Button>(R.id.btnZeroLagPcHead)
         val btnStartEngine = findViewById<Button>(R.id.btnStartEngine)
         val btnLaunchFreeFire = findViewById<Button>(R.id.btnLaunchFreeFire)
@@ -1939,7 +2209,7 @@ class MainActivity : AppCompatActivity() {
                 CyberVoicePlayer.playDiabloIgnition(this)
                 ShizukuBooster.applyDiabloMode(this, targetPkg)
                 startEngineService(silent = true, forceShowHud = true, targetGame = targetPkg)
-                Toast.makeText(this, "DIABLO MODE ON · 120 FPS + Thermal Guard + 0.75x Smooth!", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "DIABLO MODE ON · 144Hz Spoof + 0.50x + Thermal Guard!", Toast.LENGTH_LONG).show()
             } else {
                 ShizukuBooster.applyPerformanceMode(this, targetPkg, "BAL")
                 Toast.makeText(this, "DIABLO MODE OFF", Toast.LENGTH_SHORT).show()
@@ -1955,7 +2225,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnFpsExpander.setOnClickListener {
-            val order = listOf("OFF", "40TO60", "60TO90", "90TO120")
+            val order = listOf("OFF", "40TO60", "60TO90", "90TO120", "SPOOF144")
             val cur = EnginePrefs.getFpsExpanderTier(this)
             val next = order[(order.indexOf(cur) + 1) % order.size]
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
@@ -1963,6 +2233,21 @@ class MainActivity : AppCompatActivity() {
             ShizukuBooster.applyFpsExpander(next, targetPkg, this)
             refreshSafetyTogglesUi()
             Toast.makeText(this, "FPS Expander: \$next", Toast.LENGTH_SHORT).show()
+        }
+
+        btnSpoofProfile.setOnClickListener {
+            val order = listOf("OFF", "S24_ULTRA", "ROG8", "IQOO12")
+            val cur = EnginePrefs.getSpoofProfile(this)
+            val next = order[(order.indexOf(cur) + 1) % order.size]
+            val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
+            EnginePrefs.setSpoofProfile(this, next)
+            ShizukuBooster.applySpoof144Profile(this, targetPkg, next)
+            refreshSafetyTogglesUi()
+            Toast.makeText(
+                this,
+                if (next == "OFF") "144Hz Spoof OFF" else "GameManager 144Hz Spoof: \$next (Full Build.MODEL requires Root)",
+                Toast.LENGTH_LONG
+            ).show()
         }
 
         btnTouchBoost.setOnClickListener {
@@ -1995,6 +2280,7 @@ class MainActivity : AppCompatActivity() {
             val next = when {
                 cur > 0.90f -> 0.75f
                 cur > 0.70f -> 0.65f
+                cur > 0.56f -> 0.50f
                 else -> 1.0f
             }
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
@@ -2002,6 +2288,20 @@ class MainActivity : AppCompatActivity() {
             ShizukuBooster.applyGpuScale(targetPkg, next)
             syncAllUiFromPrefs()
             Toast.makeText(this, "GPU Render Scale: \${next}x applied", Toast.LENGTH_SHORT).show()
+        }
+
+        btnMultiCombo.setOnClickListener {
+            val next = !EnginePrefs.isMultiComboEnabled(this)
+            EnginePrefs.setMultiComboEnabled(this, next)
+            if (next && EnginePrefs.isEngineMasterOn(this)) {
+                startEngineService(silent = true, forceShowHud = true)
+            }
+            refreshSafetyTogglesUi()
+            Toast.makeText(
+                this,
+                if (next) "Multi-Button Combo Bar ON (Drag nodes 1-2-3 over buttons!)" else "Multi-Button Combo OFF",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         switchAutoResetExit.isChecked = EnginePrefs.isAutoResetOnClose(this)
@@ -2071,6 +2371,13 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Tap 'JULIUS X Head-Drag Macro' & turn ON", Toast.LENGTH_LONG).show()
         }
 
+        btnQuickHybrid.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "HYBRID")
+            EnginePrefs.setAimMode(this, "HEAD_DRAG")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
+            syncAllUiFromPrefs()
+        }
+
         btnQuickOneTap.setOnClickListener {
             EnginePrefs.setWeaponStyle(this, "ONE_TAP")
             EnginePrefs.setAimMode(this, "HEAD_DRAG")
@@ -2100,15 +2407,15 @@ class MainActivity : AppCompatActivity() {
             syncAllUiFromPrefs()
         }
 
-        btnPocoM7Auto.setOnClickListener {
-            EnginePrefs.applyPocoM7ProPreset(this)
+        btnPrimeProAuto.setOnClickListener {
+            EnginePrefs.applyPrimeProPreset(this)
             val targetPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
-            ShizukuBooster.applyPocoM7FullBoost(this, targetPkg)
+            ShizukuBooster.applyPrimeProFullBoost(this, targetPkg)
             syncAllUiFromPrefs()
             CyberVoicePlayer.playPowerOnVoice(this)
             startEngineService(silent = true, forceShowHud = true, targetGame = targetPkg)
-            tvPocoSummary.text = "ON · 440 DPI · 120 FPS · Thermal Guard Armed"
-            Toast.makeText(this, "POCO M7 Pro + 120 FPS + Floating Turbo Armed!", Toast.LENGTH_LONG).show()
+            tvQuickSummary.text = "ON · Prime Pro 440 DPI · 144Hz Spoof · All-Gun Hybrid"
+            Toast.makeText(this, "Prime Pro + 144Hz Spoof + Game Turbo Sidebar Armed!", Toast.LENGTH_LONG).show()
         }
 
         btnZeroLagPcHead.setOnClickListener {
@@ -2119,8 +2426,8 @@ class MainActivity : AppCompatActivity() {
             refreshPluginsUi()
             CyberVoicePlayer.playPowerOnVoice(this)
             startEngineService(silent = true, forceShowHud = true, targetGame = targetPkg)
-            tvPocoSummary.text = "LOW-END 0.65x ZERO-LAG · 360 DPI · PC HEAD CURVE ARMED"
-            Toast.makeText(this, "Low-End 0.65x Zero-Lag + PC Head Extreme Armed!", Toast.LENGTH_LONG).show()
+            tvQuickSummary.text = "EXTREME 0.50x ZERO-LAG · 360 DPI · HYBRID HEAD CURVE"
+            Toast.makeText(this, "Extreme 0.50x Zero-Lag + PC Hybrid Head Armed!", Toast.LENGTH_LONG).show()
         }
 
         btnStartEngine.setOnClickListener {
@@ -2137,7 +2444,6 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             EnginePrefs.setEngineMasterOn(this, true)
-            CyberVoicePlayer.playPowerOnVoice(this)
             refreshMasterPowerUi()
             when {
                 EnginePrefs.getRenderScale(this) <= 0.68f ->
@@ -2145,16 +2451,17 @@ class MainActivity : AppCompatActivity() {
                 EnginePrefs.isDiabloMode(this) ->
                     ShizukuBooster.applyDiabloMode(this, ffPkg)
                 else ->
-                    ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
+                    ShizukuBooster.applyPrimeProFullBoost(this, ffPkg)
             }
             AxPluginManager.loadPlugins(this)
                 .filter { it.enabled }
                 .forEach { ShizukuBooster.executeSafeAxCommands(it.commands) }
             if (startEngineService(silent = true, forceShowHud = true, targetGame = ffPkg, expandDeck = false)) {
-                val launchIntent = packageManager.getLaunchIntentForPackage(ffPkg)
-                if (launchIntent != null) {
-                    startActivity(launchIntent)
+                val unlockIntent = Intent(this, UnlockLaunchActivity::class.java).apply {
+                    putExtra(UnlockLaunchActivity.EXTRA_TARGET_PACKAGE, ffPkg)
+                    putExtra(UnlockLaunchActivity.EXTRA_SPOOF_PROFILE, EnginePrefs.getSpoofProfile(this@MainActivity))
                 }
+                startActivity(unlockIntent)
             }
         }
 
@@ -2177,10 +2484,14 @@ class MainActivity : AppCompatActivity() {
         val weapon = EnginePrefs.getWeaponStyle(this)
         val macro = EnginePrefs.getMacroLevel(this)
 
+        val btnHybrid = findViewById<Button>(R.id.btnQuickHybrid)
         val btnOneTap = findViewById<Button>(R.id.btnQuickOneTap)
         val btnSmg = findViewById<Button>(R.id.btnQuickSmg)
-        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
-        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+
+        btnHybrid.setBackgroundColor(Color.parseColor(if (weapon == "HYBRID") "#FF2E4C" else "#181A22"))
+        btnHybrid.setTextColor(Color.parseColor(if (weapon == "HYBRID") "#FFFFFF" else "#A1A1AA"))
+        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#F59E0B" else "#181A22"))
+        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#07070A" else "#A1A1AA"))
         btnSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
         btnSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
 
@@ -2205,7 +2516,8 @@ class MainActivity : AppCompatActivity() {
     private fun setupSensTab() {
         val seekDpi = findViewById<SeekBar>(R.id.seekDpi)
         val tvDpiValue = findViewById<TextView>(R.id.tvDpiValue)
-        val btnPoco440 = findViewById<Button>(R.id.btnPoco440)
+        val btnPrime440 = findViewById<Button>(R.id.btnPrime440)
+        val btnWeaponHybrid = findViewById<Button>(R.id.btnWeaponHybrid)
         val btnWeaponOneTap = findViewById<Button>(R.id.btnWeaponOneTap)
         val btnWeaponSmg = findViewById<Button>(R.id.btnWeaponSmg)
         val btnAimSmooth = findViewById<Button>(R.id.btnAimSmooth)
@@ -2227,9 +2539,14 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        btnPoco440.setOnClickListener {
+        btnPrime440.setOnClickListener {
             EnginePrefs.setDpi(this, 440)
             seekDpi.progress = (440 - 240) / 10
+            refreshSensitivityOutput()
+        }
+
+        btnWeaponHybrid.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "HYBRID")
             refreshSensitivityOutput()
         }
 
@@ -2282,10 +2599,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvSens4x).text = "\${sens.scope4x}"
         findViewById<TextView>(R.id.tvSensGyro).text = "\${sens.gyro}"
 
+        val btnHybrid = findViewById<Button>(R.id.btnWeaponHybrid)
         val btnOneTap = findViewById<Button>(R.id.btnWeaponOneTap)
         val btnSmg = findViewById<Button>(R.id.btnWeaponSmg)
-        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
-        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+        btnHybrid.setBackgroundColor(Color.parseColor(if (weapon == "HYBRID") "#FF2E4C" else "#181A22"))
+        btnHybrid.setTextColor(Color.parseColor(if (weapon == "HYBRID") "#FFFFFF" else "#A1A1AA"))
+        btnOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#F59E0B" else "#181A22"))
+        btnOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#07070A" else "#A1A1AA"))
         btnSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
         btnSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
 
@@ -2457,7 +2777,7 @@ class MainActivity : AppCompatActivity() {
 
         btnRunDeepBoost.setOnClickListener {
             val ffPkg = GameDetectorHelper.findFreeFirePackage(this) ?: "com.dts.freefiremax"
-            ShizukuBooster.applyPocoM7FullBoost(this, ffPkg)
+            ShizukuBooster.applyPrimeProFullBoost(this, ffPkg)
             Toast.makeText(
                 this,
                 if (ShizukuBooster.isShizukuReady()) "5-Stage Zero-Lag + Brightness Clarity Executed!"
@@ -2492,6 +2812,104 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshPluginsUi()
+    }
+
+    private fun openPluginConfigDialog(plugin: AxPlugin) {
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.parseColor("#0B0C10"))
+        }
+
+        var selectedScale = plugin.renderScale
+        var selectedFps = plugin.targetFps
+        var selectedTouch = plugin.touchHz
+
+        val tvScaleLbl = TextView(this).apply {
+            text = "GPU Resolution Downscale: \${String.format("%.2fx", selectedScale)}"
+            setTextColor(Color.parseColor("#F4F4F5"))
+            textSize = 12f
+        }
+        val scaleOptions = floatArrayOf(0.50f, 0.65f, 0.75f, 1.0f)
+        val btnScaleCycle = Button(this).apply {
+            text = "CHANGE SCALE (\${String.format("%.2fx", selectedScale)})"
+            setBackgroundColor(Color.parseColor("#181A22"))
+            setTextColor(Color.parseColor("#10B981"))
+            setOnClickListener {
+                val idx = scaleOptions.indexOfFirst { kotlin.math.abs(it - selectedScale) < 0.04f }
+                selectedScale = scaleOptions[(idx + 1) % scaleOptions.size]
+                tvScaleLbl.text = "GPU Resolution Downscale: \${String.format("%.2fx", selectedScale)}"
+                text = "CHANGE SCALE (\${String.format("%.2fx", selectedScale)})"
+            }
+        }
+
+        val fpsOptions = intArrayOf(60, 90, 120, 144)
+        val btnFpsCycle = Button(this).apply {
+            text = "TARGET FPS: \${selectedFps} FPS"
+            setBackgroundColor(Color.parseColor("#181A22"))
+            setTextColor(Color.parseColor("#F59E0B"))
+            setOnClickListener {
+                val idx = fpsOptions.indexOf(selectedFps)
+                selectedFps = fpsOptions[(idx + 1) % fpsOptions.size]
+                text = "TARGET FPS: \${selectedFps} FPS"
+            }
+        }
+
+        val btnTouchCycle = Button(this).apply {
+            text = "TOUCH SAMPLE: \${selectedTouch}Hz"
+            setBackgroundColor(Color.parseColor("#181A22"))
+            setTextColor(Color.parseColor("#38BDF8"))
+            setOnClickListener {
+                selectedTouch = if (selectedTouch >= 360) 240 else 360
+                text = "TOUCH SAMPLE: \${selectedTouch}Hz"
+            }
+        }
+
+        val swPing = Switch(this).apply {
+            text = "Wi-Fi Power-Save Lock (Zero Ping Spike)"
+            isChecked = plugin.pingLock
+            setTextColor(Color.parseColor("#F4F4F5"))
+        }
+        val swThermal = Switch(this).apply {
+            text = "Thermal Throttle Guard (Dexopt Cancel)"
+            isChecked = plugin.thermalGuard
+            setTextColor(Color.parseColor("#F4F4F5"))
+        }
+
+        container.addView(tvScaleLbl)
+        container.addView(btnScaleCycle)
+        container.addView(btnFpsCycle)
+        container.addView(btnTouchCycle)
+        container.addView(swPing)
+        container.addView(swThermal)
+
+        AlertDialog.Builder(this)
+            .setTitle("Nebula/AstraX · \${plugin.name}")
+            .setView(container)
+            .setPositiveButton("SAVE & APPLY") { _, _ ->
+                val pkg = GameDetectorHelper.findFreeFirePackage(this) ?: plugin.targetPackage
+                val updated = AxPluginManager.updatePluginConfig(
+                    this,
+                    plugin.id,
+                    selectedScale,
+                    selectedFps,
+                    selectedTouch,
+                    swPing.isChecked,
+                    swThermal.isChecked,
+                    pkg
+                )
+                if (updated != null) {
+                    ShizukuBooster.executeSafeAxCommands(updated.commands)
+                    EnginePrefs.setRenderScale(this, selectedScale)
+                    syncAllUiFromPrefs()
+                    refreshPluginsUi()
+                    Toast.makeText(this, "\${updated.name} saved & applied!", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
     }
 
     private fun refreshPluginsUi() {
@@ -2532,6 +2950,14 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
 
+            val cfgBtn = Button(this).apply {
+                text = "CONFIG"
+                textSize = 10f
+                setTextColor(Color.parseColor("#38BDF8"))
+                setBackgroundColor(Color.parseColor("#181A22"))
+                setOnClickListener { openPluginConfigDialog(plugin) }
+            }
+
             val toggleBtn = Button(this).apply {
                 text = if (plugin.enabled) "ON" else "OFF"
                 textSize = 11f
@@ -2560,11 +2986,12 @@ class MainActivity : AppCompatActivity() {
             }
 
             topRow.addView(titleTv)
+            topRow.addView(cfgBtn)
             topRow.addView(toggleBtn)
             topRow.addView(delBtn)
 
             val descTv = TextView(this).apply {
-                text = "\${plugin.description} (\${plugin.commands.size} cmd)"
+                text = "\${plugin.description} · \${String.format("%.2fx", plugin.renderScale)} | \${plugin.targetFps}FPS | \${plugin.commands.size} cmd"
                 setTextColor(Color.parseColor("#A1A1AA"))
                 textSize = 10.5f
                 setPadding(0, (4 * density).toInt(), 0, 0)
@@ -2806,10 +3233,110 @@ class SplashActivity : AppCompatActivity() {
 `,
   },
   {
+    path: 'app/src/main/java/com/juliusx/gamespace/UnlockLaunchActivity.kt',
+    label: 'UnlockLaunchActivity.kt',
+    language: 'kotlin',
+    summary: 'BGMI/Krafton-style UNLOCK cinema screen with studio theater impact audio before launching Free Fire.',
+    content: `package com.juliusx.gamespace
+
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+
+class UnlockLaunchActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_TARGET_PACKAGE = "extra_target_pkg"
+        const val EXTRA_SPOOF_PROFILE = "extra_spoof_profile"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_unlock_launch)
+
+        val targetPkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: "com.dts.freefiremax"
+        val spoof = intent.getStringExtra(EXTRA_SPOOF_PROFILE) ?: "OFF"
+
+        CyberVoicePlayer.playUnlockImpact(applicationContext)
+
+        val shockwave = findViewById<View>(R.id.unlockShockwave)
+        val title = findViewById<TextView>(R.id.tvUnlockTitle)
+        val sweep = findViewById<View>(R.id.unlockSweepLine)
+        val badge = findViewById<TextView>(R.id.tvUnlockBadge)
+
+        badge.text = if (spoof != "OFF") {
+            "ENGINE ARMED · 144Hz SPOOF (\$spoof) · \$targetPkg"
+        } else {
+            "ENGINE ARMED · ZERO-LAG HYBRID · \$targetPkg"
+        }
+
+        shockwave.scaleX = 0.25f
+        shockwave.scaleY = 0.25f
+        shockwave.alpha = 0.9f
+        shockwave.animate()
+            .scaleX(2.6f)
+            .scaleY(2.6f)
+            .alpha(0f)
+            .setDuration(1050L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        title.alpha = 0f
+        title.scaleX = 2.6f
+        title.scaleY = 2.6f
+        title.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(580L)
+            .setInterpolator(OvershootInterpolator(1.25f))
+            .start()
+
+        ObjectAnimator.ofFloat(title, "letterSpacing", 0.72f, 0.28f).apply {
+            duration = 950L
+            interpolator = DecelerateInterpolator()
+            start()
+        }
+
+        sweep.scaleX = 0f
+        sweep.animate()
+            .scaleX(1f)
+            .setStartDelay(220L)
+            .setDuration(680L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        badge.alpha = 0f
+        badge.animate()
+            .alpha(1f)
+            .setStartDelay(360L)
+            .setDuration(420L)
+            .start()
+
+        Handler(Looper.getMainLooper()).postDelayed({
+            val launchIntent = packageManager.getLaunchIntentForPackage(targetPkg)
+            if (launchIntent != null) {
+                startActivity(launchIntent)
+            }
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            finish()
+        }, 1480L)
+    }
+}
+`,
+  },
+  {
     path: 'app/src/main/java/com/juliusx/gamespace/JuliusAutoDetectService.kt',
     label: 'JuliusAutoDetectService.kt',
     language: 'kotlin',
-    summary: 'Foreground service rendering RedMagic-style draggable Side FPS Pill, Wild Boost Game Deck, and live-synced Crosshair.',
+    summary: 'Game Turbo rounded sidebar service with swipe-to-open, real GFX/display FPS, 144Hz Spoof, 0.50x GPU scale, Hybrid gun, and Multi-Combo floating nodes.',
     content: `package com.juliusx.gamespace
 
 import android.app.*
@@ -2819,8 +3346,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.*
 import android.view.*
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Switch
@@ -2842,6 +3372,10 @@ class JuliusAutoDetectService : Service() {
     private var hudView: View? = null
     private var macroTriggerView: View? = null
     private var macroTriggerParams: WindowManager.LayoutParams? = null
+    private var comboBarView: View? = null
+    private var comboBarParams: WindowManager.LayoutParams? = null
+    private val comboNodeViews = mutableListOf<TextView>()
+    private val comboNodeParams = mutableListOf<WindowManager.LayoutParams>()
     private var crosshairView: HeadLevelCrosshairView? = null
     private var fpsMonitor: FpsMonitor? = null
     private var activeGamePackage: String? = null
@@ -2862,6 +3396,11 @@ class JuliusAutoDetectService : Service() {
                 if (activeGamePackage != null) showMacroTriggerOverlay()
             } else {
                 removeMacroTriggerOverlay()
+            }
+            if (EnginePrefs.isMultiComboEnabled(this@JuliusAutoDetectService)) {
+                if (activeGamePackage != null) showMultiComboOverlay()
+            } else {
+                removeMultiComboOverlay()
             }
         }
     }
@@ -2936,6 +3475,7 @@ class JuliusAutoDetectService : Service() {
             }
             if (EnginePrefs.isHorizonEnabled(this)) showHorizonCrosshair()
             if (EnginePrefs.getMacroLevel(this) != "OFF") showMacroTriggerOverlay()
+            if (EnginePrefs.isMultiComboEnabled(this)) showMultiComboOverlay()
         }
         return START_STICKY
     }
@@ -2949,6 +3489,9 @@ class JuliusAutoDetectService : Service() {
         }
         if (EnginePrefs.getMacroLevel(this) != "OFF") {
             showMacroTriggerOverlay()
+        }
+        if (EnginePrefs.isMultiComboEnabled(this)) {
+            showMultiComboOverlay()
         }
     }
 
@@ -2977,8 +3520,22 @@ class JuliusAutoDetectService : Service() {
         val view = LayoutInflater.from(this).inflate(R.layout.layout_julius_hud, null)
         hudView = view
 
+        val density = resources.displayMetrics.density
         val tvEdgePill = view.findViewById<TextView>(R.id.tvEdgePill)
         val panelDeck = view.findViewById<LinearLayout>(R.id.panelGameSpace)
+
+        // Game Turbo Glass Styling
+        tvEdgePill.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#E60B0C10"))
+            cornerRadii = floatArrayOf(18 * density, 18 * density, 0f, 0f, 0f, 0f, 18 * density, 18 * density)
+            setStroke((1.5f * density).toInt(), Color.parseColor("#CCFF2E4C"))
+        }
+        panelDeck.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#F0090B10"))
+            cornerRadius = 18 * density
+            setStroke((1.5f * density).toInt(), Color.parseColor("#88FF2E4C"))
+        }
+
         val btnCollapse = view.findViewById<TextView>(R.id.btnCollapseDeck)
         val btnDeckPowerOff = view.findViewById<TextView>(R.id.btnDeckPowerOff)
         val tvFps = view.findViewById<TextView>(R.id.tvHudFps)
@@ -2993,9 +3550,12 @@ class JuliusAutoDetectService : Service() {
         val btnDeckTouch = view.findViewById<Button>(R.id.btnDeckTouchBoost)
         val btnDeckZone = view.findViewById<Button>(R.id.btnDeckZone)
 
+        val btnAimHybrid = view.findViewById<Button>(R.id.btnDeckHybrid)
         val btnAimOneTap = view.findViewById<Button>(R.id.btnDeckOneTap)
         val btnAimSmg = view.findViewById<Button>(R.id.btnDeckSmg)
-        val btnDeckPoco = view.findViewById<Button>(R.id.btnDeckPocoM7)
+        val btnDeckPrimePro = view.findViewById<Button>(R.id.btnDeckPrimePro)
+        val btnDeckSpoof = view.findViewById<Button>(R.id.btnDeckSpoof)
+        val btnDeckCombo = view.findViewById<Button>(R.id.btnDeckCombo)
         val btnDeckGpuScale = view.findViewById<Button>(R.id.btnDeckGpuScale)
         val btnDeckZeroLag = view.findViewById<Button>(R.id.btnDeckZeroLag)
 
@@ -3017,10 +3577,10 @@ class JuliusAutoDetectService : Service() {
             if (expanded) {
                 tvEdgePill.visibility = View.GONE
                 panelDeck.visibility = View.VISIBLE
-                panelDeck.cameraDistance = 6000f
+                panelDeck.cameraDistance = 8000f
                 panelDeck.alpha = 0f
-                panelDeck.translationX = 64f
-                panelDeck.rotationY = 24f
+                panelDeck.translationX = 96f
+                panelDeck.rotationY = 18f
                 panelDeck.scaleX = 0.88f
                 panelDeck.scaleY = 0.92f
                 panelDeck.animate()
@@ -3029,12 +3589,21 @@ class JuliusAutoDetectService : Service() {
                     .rotationY(0f)
                     .scaleX(1f)
                     .scaleY(1f)
-                    .setDuration(250L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .setDuration(280L)
+                    .setInterpolator(OvershootInterpolator(1.05f))
                     .start()
             } else {
-                panelDeck.visibility = View.GONE
-                tvEdgePill.visibility = View.VISIBLE
+                panelDeck.animate()
+                    .alpha(0f)
+                    .translationX(60f)
+                    .setDuration(150L)
+                    .withEndAction {
+                        panelDeck.visibility = View.GONE
+                        panelDeck.alpha = 1f
+                        panelDeck.translationX = 0f
+                        tvEdgePill.visibility = View.VISIBLE
+                    }
+                    .start()
             }
         }
         expandDeckCallback = { open -> updateDeckVisibility(open) }
@@ -3043,6 +3612,8 @@ class JuliusAutoDetectService : Service() {
             val mode = EnginePrefs.getPerfMode(this)
             val weapon = EnginePrefs.getWeaponStyle(this)
             val macro = EnginePrefs.getMacroLevel(this)
+            val spoof = EnginePrefs.getSpoofProfile(this)
+            val comboOn = EnginePrefs.isMultiComboEnabled(this)
 
             val mapping = listOf("ECO" to btnEco, "BAL" to btnBal, "RISE" to btnRise, "WILD" to btnWild)
             for ((key, btn) in mapping) {
@@ -3057,8 +3628,10 @@ class JuliusAutoDetectService : Service() {
                 )
             }
 
-            btnAimOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#FF2E4C" else "#181A22"))
-            btnAimOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#FFFFFF" else "#A1A1AA"))
+            btnAimHybrid.setBackgroundColor(Color.parseColor(if (weapon == "HYBRID") "#FF2E4C" else "#181A22"))
+            btnAimHybrid.setTextColor(Color.parseColor(if (weapon == "HYBRID") "#FFFFFF" else "#A1A1AA"))
+            btnAimOneTap.setBackgroundColor(Color.parseColor(if (weapon == "ONE_TAP") "#F59E0B" else "#181A22"))
+            btnAimOneTap.setTextColor(Color.parseColor(if (weapon == "ONE_TAP") "#07070A" else "#A1A1AA"))
             btnAimSmg.setBackgroundColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#10B981" else "#181A22"))
             btnAimSmg.setTextColor(Color.parseColor(if (weapon == "SMG_SPRAY") "#07070A" else "#A1A1AA"))
 
@@ -3082,6 +3655,7 @@ class JuliusAutoDetectService : Service() {
                 "40TO60" -> "40->60"
                 "60TO90" -> "60->90"
                 "90TO120" -> "90->120"
+                "SPOOF144" -> "144Hz"
                 else -> "FPS:OFF"
             }
             btnDeckFpsExp.setBackgroundColor(Color.parseColor(if (fpsTier == "OFF") "#181A22" else "#10B981"))
@@ -3099,14 +3673,40 @@ class JuliusAutoDetectService : Service() {
             btnDeckZone.setBackgroundColor(Color.parseColor("#FF2E4C"))
             btnDeckZone.setTextColor(Color.parseColor("#FFFFFF"))
 
+            btnDeckSpoof.text = if (spoof == "OFF") "SPOOF:OFF" else "144Hz:\${spoof.take(3)}"
+            btnDeckSpoof.setBackgroundColor(Color.parseColor(if (spoof == "OFF") "#181A22" else "#10B981"))
+            btnDeckSpoof.setTextColor(Color.parseColor(if (spoof == "OFF") "#A1A1AA" else "#07070A"))
+
+            btnDeckCombo.text = if (comboOn) "COMBO:ON" else "COMBO:OFF"
+            btnDeckCombo.setBackgroundColor(Color.parseColor(if (comboOn) "#F59E0B" else "#181A22"))
+            btnDeckCombo.setTextColor(Color.parseColor(if (comboOn) "#07070A" else "#A1A1AA"))
+
             val scale = EnginePrefs.getRenderScale(this)
             btnDeckGpuScale.text = when {
+                scale <= 0.54f -> "GPU:0.50x"
                 scale <= 0.68f -> "GPU:0.65x"
                 scale <= 0.80f -> "GPU:0.75x"
                 else -> "GPU:1.0x"
             }
-            btnDeckGpuScale.setBackgroundColor(Color.parseColor(if (scale <= 0.68f) "#10B981" else if (scale <= 0.80f) "#F59E0B" else "#181A22"))
-            btnDeckGpuScale.setTextColor(Color.parseColor(if (scale <= 0.80f) "#07070A" else "#A1A1AA"))
+            btnDeckGpuScale.setBackgroundColor(
+                Color.parseColor(
+                    when {
+                        scale <= 0.54f -> "#FF2E4C"
+                        scale <= 0.68f -> "#10B981"
+                        scale <= 0.80f -> "#F59E0B"
+                        else -> "#181A22"
+                    }
+                )
+            )
+            btnDeckGpuScale.setTextColor(
+                Color.parseColor(
+                    when {
+                        scale <= 0.54f -> "#FFFFFF"
+                        scale <= 0.80f -> "#07070A"
+                        else -> "#A1A1AA"
+                    }
+                )
+            )
 
             tvHudCoachNote.text = EnginePrefs.getLastCoachNote(this)
             switchHorizon.isChecked = EnginePrefs.isHorizonEnabled(this)
@@ -3115,7 +3715,8 @@ class JuliusAutoDetectService : Service() {
         }
 
         refreshDeckButtons()
-        updateDeckVisibility(false)
+        panelDeck.visibility = View.GONE
+        tvEdgePill.visibility = View.VISIBLE
 
         var initialY = 0
         var initialTouchX = 0f
@@ -3135,7 +3736,7 @@ class JuliusAutoDetectService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dxLeft = initialTouchX - event.rawX
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (dxLeft > 32f && !swipedOpen) {
+                    if (dxLeft > 28f && !swipedOpen) {
                         swipedOpen = true
                         moved = true
                         updateDeckVisibility(true)
@@ -3155,11 +3756,27 @@ class JuliusAutoDetectService : Service() {
         }
 
         btnDeckFpsExp.setOnClickListener {
-            val order = listOf("OFF", "40TO60", "60TO90", "90TO120")
+            val order = listOf("OFF", "40TO60", "60TO90", "90TO120", "SPOOF144")
             val cur = EnginePrefs.getFpsExpanderTier(this)
             val next = order[(order.indexOf(cur) + 1) % order.size]
             EnginePrefs.setFpsExpanderTier(this, next)
             ShizukuBooster.applyFpsExpander(next, gamePkg, this)
+            refreshDeckButtons()
+        }
+
+        btnDeckSpoof.setOnClickListener {
+            val order = listOf("OFF", "S24_ULTRA", "ROG8", "IQOO12")
+            val cur = EnginePrefs.getSpoofProfile(this)
+            val next = order[(order.indexOf(cur) + 1) % order.size]
+            EnginePrefs.setSpoofProfile(this, next)
+            ShizukuBooster.applySpoof144Profile(this, gamePkg, next)
+            refreshDeckButtons()
+        }
+
+        btnDeckCombo.setOnClickListener {
+            val next = !EnginePrefs.isMultiComboEnabled(this)
+            EnginePrefs.setMultiComboEnabled(this, next)
+            if (next) showMultiComboOverlay() else removeMultiComboOverlay()
             refreshDeckButtons()
         }
 
@@ -3186,6 +3803,7 @@ class JuliusAutoDetectService : Service() {
             val next = when {
                 cur > 0.90f -> 0.75f
                 cur > 0.70f -> 0.65f
+                cur > 0.56f -> 0.50f
                 else -> 1.0f
             }
             EnginePrefs.setRenderScale(this, next)
@@ -3231,6 +3849,14 @@ class JuliusAutoDetectService : Service() {
             ShizukuBooster.applyPerformanceMode(this, gamePkg, "WILD")
         }
 
+        btnAimHybrid.setOnClickListener {
+            EnginePrefs.setWeaponStyle(this, "HYBRID")
+            EnginePrefs.setAimMode(this, "HEAD_DRAG")
+            EnginePrefs.setMacroLevel(this, EnginePrefs.getMacroLevel(this))
+            refreshDeckButtons()
+            crosshairView?.syncFromPrefs(this)
+        }
+
         btnAimOneTap.setOnClickListener {
             EnginePrefs.setWeaponStyle(this, "ONE_TAP")
             EnginePrefs.setAimMode(this, "HEAD_DRAG")
@@ -3247,9 +3873,9 @@ class JuliusAutoDetectService : Service() {
             crosshairView?.syncFromPrefs(this)
         }
 
-        btnDeckPoco.setOnClickListener {
-            EnginePrefs.applyPocoM7ProPreset(this)
-            ShizukuBooster.applyPocoM7FullBoost(this, gamePkg)
+        btnDeckPrimePro.setOnClickListener {
+            EnginePrefs.applyPrimeProPreset(this)
+            ShizukuBooster.applyPrimeProFullBoost(this, gamePkg)
             refreshDeckButtons()
             showHorizonCrosshair()
             showMacroTriggerOverlay()
@@ -3298,11 +3924,15 @@ class JuliusAutoDetectService : Service() {
             val modeLabel = EnginePrefs.getPerfMode(this)
             if (hudPingTick % 3 == 0) {
                 ShizukuBooster.measurePingMs { }
+                if (ShizukuBooster.isShizukuReady()) {
+                    ShizukuBooster.pollRealGameFpsAsync(activeGamePackage ?: gamePkg)
+                }
             }
             hudPingTick++
+            val realFps = ShizukuBooster.lastGameFps?.takeIf { ShizukuBooster.isShizukuReady() } ?: fps
             val ping = ShizukuBooster.lastPingMs
-            tvEdgePill.text = "⚡ JX\\n\$fps FPS · \${ping}ms"
-            tvFps.text = "JULIUS X | \$fps FPS · \${ping}ms (\$modeLabel)"
+            tvEdgePill.text = "⚡ JX\\n\$realFps FPS · \${ping}ms"
+            tvFps.text = "JULIUS X | \$realFps FPS · \${ping}ms (\$modeLabel)"
             tvHealth.text = ShizukuBooster.getDeviceHealthStats(this)
         }
         fpsMonitor?.start()
@@ -3327,6 +3957,190 @@ class JuliusAutoDetectService : Service() {
         }
 
         windowManager.addView(view, params)
+    }
+
+    private fun showMultiComboOverlay() {
+        if (comboBarView != null) return
+        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        val density = resources.displayMetrics.density
+        val defaultNodePositions = listOf(180 to 460, 320 to 360, 440 to 460)
+        val nodeColors = listOf("#FF2E4C", "#F59E0B", "#10B981")
+
+        defaultNodePositions.forEachIndexed { idx, (defX, defY) ->
+            val nodeParams = WindowManager.LayoutParams(
+                (38 * density).toInt(),
+                (38 * density).toInt(),
+                layoutFlag,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                x = EnginePrefs.getComboNodeX(this@JuliusAutoDetectService, idx, defX)
+                y = EnginePrefs.getComboNodeY(this@JuliusAutoDetectService, idx, defY)
+            }
+            val nodeTv = TextView(this).apply {
+                text = "\${idx + 1}"
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#FFFFFF"))
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#BB0B0C10"))
+                    setStroke((2 * density).toInt(), Color.parseColor(nodeColors[idx]))
+                }
+            }
+            var sx = 0
+            var sy = 0
+            var tx = 0f
+            var ty = 0f
+            nodeTv.setOnTouchListener { _, ev ->
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = nodeParams.x
+                        sy = nodeParams.y
+                        tx = ev.rawX
+                        ty = ev.rawY
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        nodeParams.x = (sx + (tx - ev.rawX).toInt()).coerceAtLeast(16)
+                        nodeParams.y = (sy + (ty - ev.rawY).toInt()).coerceAtLeast(24)
+                        try {
+                            windowManager.updateViewLayout(nodeTv, nodeParams)
+                        } catch (_: Exception) {
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        EnginePrefs.saveComboNodePos(this@JuliusAutoDetectService, idx, nodeParams.x, nodeParams.y)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            comboNodeViews.add(nodeTv)
+            comboNodeParams.add(nodeParams)
+            windowManager.addView(nodeTv, nodeParams)
+        }
+
+        val barParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutFlag,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.START
+            x = 40
+            y = 180
+        }
+        comboBarParams = barParams
+
+        val barTv = TextView(this).apply {
+            text = "⚡ 1-CLICK COMBO"
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+            setTextColor(Color.parseColor("#07070A"))
+            textSize = 11f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F59E0B"))
+                cornerRadius = 16 * density
+                setStroke((1.5f * density).toInt(), Color.parseColor("#FFFFFF"))
+            }
+        }
+        comboBarView = barTv
+
+        var bStartX = 0
+        var bStartY = 0
+        var bTouchX = 0f
+        var bTouchY = 0f
+        var bDragging = false
+        barTv.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    bStartX = barParams.x
+                    bStartY = barParams.y
+                    bTouchX = ev.rawX
+                    bTouchY = ev.rawY
+                    bDragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.rawX - bTouchX).toInt()
+                    val dy = (bTouchY - ev.rawY).toInt()
+                    if (abs(dx) > 12 || abs(dy) > 12) {
+                        bDragging = true
+                        barParams.x = (bStartX + dx).coerceAtLeast(16)
+                        barParams.y = (bStartY + dy).coerceAtLeast(24)
+                        try {
+                            windowManager.updateViewLayout(barTv, barParams)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!bDragging) {
+                        val macroSvc = JuliusMacroService.instance
+                        if (macroSvc == null) {
+                            Toast.makeText(this@JuliusAutoDetectService, "Enable JULIUS X Macro in Accessibility first", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val targets = comboNodeViews.map { node ->
+                                val loc = IntArray(2)
+                                node.getLocationOnScreen(loc)
+                                (loc[0] + node.width / 2f) to (loc[1] + node.height / 2f)
+                            }
+                            val delayMs = EnginePrefs.getMultiComboDelayMs(this@JuliusAutoDetectService).toLong()
+                            val totalWait = (targets.size * delayMs) + 180L
+
+                            comboNodeViews.forEachIndexed { idx, nv ->
+                                comboNodeParams[idx].flags = comboNodeParams[idx].flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                try { windowManager.updateViewLayout(nv, comboNodeParams[idx]) } catch (_: Exception) {}
+                            }
+                            barParams.flags = barParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            try { windowManager.updateViewLayout(barTv, barParams) } catch (_: Exception) {}
+
+                            handler.postDelayed({
+                                macroSvc.dispatchMultiCombo(targets, delayMs, this@JuliusAutoDetectService)
+                            }, 16L)
+
+                            handler.postDelayed({
+                                comboNodeViews.forEachIndexed { idx, nv ->
+                                    comboNodeParams[idx].flags = comboNodeParams[idx].flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                                    try { windowManager.updateViewLayout(nv, comboNodeParams[idx]) } catch (_: Exception) {}
+                                }
+                                comboBarView?.let { activeBar ->
+                                    barParams.flags = barParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                                    try { windowManager.updateViewLayout(activeBar, barParams) } catch (_: Exception) {}
+                                }
+                            }, totalWait)
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        windowManager.addView(barTv, barParams)
+    }
+
+    private fun removeMultiComboOverlay() {
+        comboBarView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+            comboBarView = null
+            comboBarParams = null
+        }
+        comboNodeViews.forEach {
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+        }
+        comboNodeViews.clear()
+        comboNodeParams.clear()
     }
 
     private fun showMacroTriggerOverlay() {
@@ -3404,7 +4218,6 @@ class JuliusAutoDetectService : Service() {
                             val cy = loc[1] + v.height / 2f
                             val duration = EnginePrefs.getMacroSpeedMs(this@JuliusAutoDetectService).toLong()
 
-                            // Temporarily pass touch straight through to Free Fire underneath
                             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             try {
                                 windowManager.updateViewLayout(view, params)
@@ -3484,6 +4297,7 @@ class JuliusAutoDetectService : Service() {
         fpsMonitor?.stop()
         removeHorizonCrosshair()
         removeMacroTriggerOverlay()
+        removeMultiComboOverlay()
         hudView?.let {
             windowManager.removeView(it)
             hudView = null
@@ -3503,7 +4317,7 @@ class JuliusAutoDetectService : Service() {
 
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("JULIUS X Cyber-Engine Active")
-            .setContentText("POCO M7 Zero-Lag & Side FPS Deck armed...")
+            .setContentText("Prime Pro Zero-Lag & Game Turbo Sidebar armed...")
             .setSmallIcon(R.drawable.ic_julius_x_logo)
             .build()
     }
@@ -3562,6 +4376,10 @@ object ShizukuBooster {
     var lastPingMs: Int = 24
         private set
 
+    @Volatile
+    var lastGameFps: Int? = null
+        private set
+
     fun getMaxSupportedRefreshRate(context: Context): Float {
         return try {
             val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -3611,6 +4429,48 @@ object ShizukuBooster {
         t.start()
     }
 
+    fun pollRealGameFpsAsync(gamePackage: String) {
+        if (!isShizukuReady()) {
+            lastGameFps = null
+            return
+        }
+        val t = Thread {
+            val out = runCommandWithOutput("dumpsys gfxinfo \$gamePackage framestats")
+            val parsed = parseRealFpsFromGfxInfo(out)
+            if (parsed != null) {
+                lastGameFps = parsed
+            }
+        }
+        t.isDaemon = true
+        t.start()
+    }
+
+    private fun parseRealFpsFromGfxInfo(output: String): Int? {
+        if (output.isBlank()) return null
+        val vsyncTimestamps = mutableListOf<Long>()
+        var inProfile = false
+        for (line in output.lineSequence()) {
+            val trim = line.trim()
+            if (trim.startsWith("---PROFILEDATA---")) {
+                inProfile = !inProfile
+                continue
+            }
+            if (inProfile && trim.isNotEmpty() && trim[0].isDigit()) {
+                val cols = trim.split(',')
+                if (cols.size > 2) {
+                    val ts = cols[1].toLongOrNull() ?: 0L
+                    if (ts > 1_000_000_000L) {
+                        vsyncTimestamps.add(ts)
+                    }
+                }
+            }
+        }
+        if (vsyncTimestamps.size < 4) return null
+        val latest = vsyncTimestamps.maxOrNull() ?: return null
+        val within1Sec = vsyncTimestamps.count { (latest - it) in 0L..1_000_000_000L }
+        return if (within1Sec in 5..144) within1Sec else null
+    }
+
     fun applyPingGuard(gamePackage: String) {
         runCommand("cmd wifi set-power-save-mode disabled")
         runCommand("cmd content set-sync-automatically false")
@@ -3626,8 +4486,17 @@ object ShizukuBooster {
     }
 
     fun applyGpuScale(gamePackage: String, scale: Float, fpsCap: Int = 60) {
-        val cleanScale = scale.coerceIn(0.55f, 1.0f)
+        val cleanScale = scale.coerceIn(0.50f, 1.0f)
         runCommand("cmd game set --mode performance --fps \$fpsCap --downscale \$cleanScale \$gamePackage")
+    }
+
+    fun applySpoof144Profile(context: Context, gamePackage: String, profile: String) {
+        if (profile == "OFF") {
+            applyFpsExpander("OFF", gamePackage, context)
+            return
+        }
+        applyFpsExpander("SPOOF144", gamePackage, context)
+        applyPingGuard(gamePackage)
     }
 
     fun applyFpsExpander(tier: String, gamePackage: String, context: Context? = null) {
@@ -3651,6 +4520,12 @@ object ShizukuBooster {
                 runCommand("settings put system peak_refresh_rate \$safeHz")
                 runCommand("settings put system min_refresh_rate \$safeHz")
                 runCommand("cmd game set --mode performance --fps \${safeHz.toInt()} --downscale \$scale \$gamePackage")
+            }
+            "SPOOF144" -> {
+                val displayCap = 144.0f.coerceAtMost(maxHz)
+                runCommand("settings put system peak_refresh_rate \$displayCap")
+                runCommand("settings put system min_refresh_rate \$displayCap")
+                runCommand("cmd game set --mode performance --fps 144 --downscale \$scale \$gamePackage")
             }
             else -> {
                 runCommand("settings delete system peak_refresh_rate")
@@ -3685,7 +4560,8 @@ object ShizukuBooster {
 
     fun applyDiabloMode(context: Context, gamePackage: String) {
         applyThermalGuard(true)
-        applyFpsExpander("90TO120", gamePackage, context)
+        applyGpuScale(gamePackage, 0.50f, 144)
+        applyFpsExpander("SPOOF144", gamePackage, context)
         applyTouchRateBoost("360HZ")
         boostGameAndKillLag(context, gamePackage)
         setGameDnd(true)
@@ -3693,13 +4569,13 @@ object ShizukuBooster {
 
     fun applyZeroLagLowEndFullBoost(context: Context, gamePackage: String) {
         applyThermalGuard(true)
-        applyGpuScale(gamePackage, 0.65f, 60)
+        applyGpuScale(gamePackage, 0.50f, 60)
         applyFpsExpander(EnginePrefs.getFpsExpanderTier(context), gamePackage, context)
         applyTouchRateBoost("360HZ")
         boostGameAndKillLag(context, gamePackage)
         setGameDnd(true)
         applyDisplayClarityBoost(true)
-        val plugin = AxPluginManager.loadPlugins(context).firstOrNull { it.id == "ax-zero-lag-pc-head" }
+        val plugin = AxPluginManager.loadPlugins(context).firstOrNull { it.id == "ax-julius-prime-all-in-one" }
         if (plugin != null && plugin.enabled) {
             executeSafeAxCommands(plugin.commands)
         }
@@ -3764,7 +4640,26 @@ object ShizukuBooster {
         }
     }
 
-    fun applyPocoM7FullBoost(context: Context, gamePackage: String) {
+    private fun runCommandWithOutput(cmd: String): String {
+        if (!isShizukuReady()) return ""
+        return try {
+            val method = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            )
+            method.isAccessible = true
+            val process = method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+            val text = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            text
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun applyPrimeProFullBoost(context: Context, gamePackage: String) {
         applyPerformanceMode(context, gamePackage, EnginePrefs.getPerfMode(context))
         applyThermalGuard(EnginePrefs.isThermalGuardEnabled(context))
         applyFpsExpander(EnginePrefs.getFpsExpanderTier(context), gamePackage, context)
@@ -3825,7 +4720,6 @@ object ShizukuBooster {
         runCommand("settings put global transition_animation_scale 0.5")
         runCommand("settings put global animator_duration_scale 0.5")
         runCommand("am send-trim-memory \$gamePackage RUNNING_LOW")
-        runCommand("am kill-all")
     }
 
     fun getDeviceHealthStats(context: Context): String {
@@ -4006,11 +4900,15 @@ object SensitivityGenerator {
     fun generateBestSensitivity(
         densityDpi: Int,
         mode: AimMode = AimMode.HEAD_DRAG,
-        weaponStyle: String = "ONE_TAP",
+        weaponStyle: String = "HYBRID",
         touchBoostTier: String = "OFF"
     ): SensitivityProfile {
         val baseFactor = if (densityDpi > 420) 0.92f else 1.05f
-        val weaponFactor = if (weaponStyle == "ONE_TAP") 1.06f else 0.95f
+        val weaponFactor = when (weaponStyle) {
+            "ONE_TAP" -> 1.06f
+            "HYBRID" -> 1.02f
+            else -> 0.95f
+        }
         val touchMul = when (touchBoostTier) {
             "360HZ" -> 1.15f
             "240HZ" -> 1.08f
@@ -4020,7 +4918,11 @@ object SensitivityGenerator {
         return when (mode) {
             AimMode.HEAD_DRAG -> {
                 val dragMultiplier = 1.18f * weaponFactor
-                val scopePrecision = if (weaponStyle == "ONE_TAP") 0.92f else 0.98f
+                val scopePrecision = when (weaponStyle) {
+                    "ONE_TAP" -> 0.92f
+                    "HYBRID" -> 0.96f
+                    else -> 0.98f
+                }
                 SensitivityProfile(
                     general = (165 * baseFactor * dragMultiplier * touchMul).toInt().coerceIn(50, 200),
                     redDot = (140 * baseFactor * dragMultiplier * touchMul).toInt().coerceIn(40, 200),
@@ -4235,10 +5137,70 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
         android:layout_marginTop="10dp"
         android:fontFamily="monospace"
         android:letterSpacing="0.18"
-        android:text="120 FPS · THERMAL GUARD · AX PLUGINS"
+        android:text="144 FPS · THERMAL GUARD · AX PLUGINS"
         android:textColor="#A1A1AA"
         android:textSize="11sp" />
 </LinearLayout>
+`,
+  },
+  {
+    path: 'app/src/main/res/layout/activity_unlock_launch.xml',
+    label: 'res/layout/activity_unlock_launch.xml',
+    language: 'xml',
+    summary: 'BGMI/Krafton-style cinematic UNLOCK launch splash layout with expanding shockwave ring and sweep beam.',
+    content: `<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#050507">
+
+    <View
+        android:id="@+id/unlockShockwave"
+        android:layout_width="220dp"
+        android:layout_height="220dp"
+        android:layout_gravity="center"
+        android:background="@drawable/ic_julius_x_logo" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="28dp">
+
+        <TextView
+            android:id="@+id/tvUnlockTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-black"
+            android:letterSpacing="0.28"
+            android:text="U N L O C K"
+            android:textColor="#FFFFFF"
+            android:textSize="38sp"
+            android:textStyle="bold" />
+
+        <View
+            android:id="@+id/unlockSweepLine"
+            android:layout_width="240dp"
+            android:layout_height="3dp"
+            android:layout_marginTop="14dp"
+            android:background="#FF2E4C" />
+
+        <TextView
+            android:id="@+id/tvUnlockBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:letterSpacing="0.14"
+            android:text="ENGINE ARMED · ZERO-LAG HYBRID"
+            android:textColor="#A1A1AA"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>
 `,
   },
   {
@@ -4302,7 +5264,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
             android:layout_height="wrap_content"
             android:padding="16dp">
 
-            <!-- TAB 1: ENGINE & POCO M7 1-CLICK -->
+            <!-- TAB 1: ENGINE & PRIME PRO 1-CLICK -->
             <LinearLayout
                 android:id="@+id/tabEngine"
                 android:layout_width="match_parent"
@@ -4368,7 +5330,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Keep Game Turbo Floating Sidebar Ready (POCO M7 Fix)"
+                        android:text="Keep Game Turbo Floating Sidebar Ready"
                         android:textColor="#F4F4F5"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -4480,6 +5442,32 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnSpoofProfile"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:text="144Hz SPOOF: OFF"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnMultiCombo"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:text="MULTI-COMBO: OFF"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
@@ -4516,13 +5504,13 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="QUICK SETUP · POCO M7 + HEAD MACRO"
+                        android:text="QUICK SETUP · PRIME PRO + HYBRID MACRO"
                         android:textColor="#FF2E4C"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/tvPocoSummary"
+                        android:id="@+id/tvQuickSummary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
@@ -4547,13 +5535,23 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                         android:orientation="horizontal">
 
                         <Button
+                            android:id="@+id/btnQuickHybrid"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:text="ALL-GUN HYBRID"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
                             android:id="@+id/btnQuickOneTap"
                             android:layout_width="0dp"
                             android:layout_height="40dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:text="ONE-TAP HEAD"
-                            android:textSize="11sp"
+                            android:text="1-TAP"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
 
                         <Button
@@ -4561,8 +5559,8 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                             android:layout_width="0dp"
                             android:layout_height="40dp"
                             android:layout_weight="1"
-                            android:text="SMG SPRAY"
-                            android:textSize="11sp"
+                            android:text="SMG"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -4610,14 +5608,14 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                     </LinearLayout>
 
                     <Button
-                        android:id="@+id/btnPocoM7Auto"
+                        android:id="@+id/btnPrimeProAuto"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginTop="14dp"
                         android:backgroundTint="#FF2E4C"
-                        android:text="1-CLICK APPLY ALL (POCO M7 + MACRO)"
+                        android:text="1-CLICK APPLY ALL (PRIME PRO + HYBRID MACRO)"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <Button
@@ -4626,7 +5624,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="#10B981"
-                        android:text="1-CLICK LOW-END ZERO-LAG (0.65x) + PC HEAD"
+                        android:text="1-CLICK LOW-END ZERO-LAG (0.50x) + PC HEAD"
                         android:textColor="#07070A"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -4637,7 +5635,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="#F4F4F5"
-                        android:text="LAUNCH FREE FIRE + MACRO BUTTON"
+                        android:text="UNLOCK &amp; LAUNCH FREE FIRE"
                         android:textColor="#07070A"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -4897,11 +5895,11 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                             android:textStyle="bold" />
 
                         <Button
-                            android:id="@+id/btnPoco440"
+                            android:id="@+id/btnPrime440"
                             android:layout_width="wrap_content"
                             android:layout_height="34dp"
                             android:backgroundTint="#FF2E4C"
-                            android:text="POCO M7 (440)"
+                            android:text="PRIME PRO (440)"
                             android:textColor="#FFFFFF"
                             android:textSize="10sp" />
                     </LinearLayout>
@@ -4952,13 +5950,23 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                         android:orientation="horizontal">
 
                         <Button
+                            android:id="@+id/btnWeaponHybrid"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:text="HYBRID"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <Button
                             android:id="@+id/btnWeaponOneTap"
                             android:layout_width="0dp"
                             android:layout_height="40dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
-                            android:text="ONE-TAP HEAD"
-                            android:textSize="11sp"
+                            android:text="ONE-TAP"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
 
                         <Button
@@ -4967,7 +5975,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                             android:layout_height="40dp"
                             android:layout_weight="1"
                             android:text="SMG SPRAY"
-                            android:textSize="11sp"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -5193,7 +6201,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Smooth Graphics (GameManager 0.85x Scale)"
+                        android:text="Smooth Graphics (GameManager 0.50x-0.85x Scale)"
                         android:textColor="#F4F4F5"
                         android:textSize="12sp" />
 
@@ -5232,7 +6240,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
                         android:fontFamily="monospace"
                         android:lineSpacingExtra="4dp"
                         android:padding="12dp"
-                        android:text="01. cmd game set --mode performance --fps 120 --downscale 0.85\\n02. cmd package bg-dexopt-job --cancel\\n03. cmd wifi set-power-save-mode disabled\\n04. settings put system pointer_speed 7\\n05. am send-trim-memory RUNNING_LOW + kill-all"
+                        android:text="01. cmd game set --mode performance --fps 144 --downscale 0.50\\n02. cmd package bg-dexopt-job --cancel\\n03. cmd wifi set-power-save-mode disabled\\n04. settings put system pointer_speed 7\\n05. am send-trim-memory RUNNING_LOW + Ping Guard"
                         android:textColor="#A1A1AA"
                         android:textSize="10sp" />
 
@@ -5410,7 +6418,7 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
     path: 'app/src/main/res/layout/layout_julius_hud.xml',
     label: 'res/layout/layout_julius_hud.xml',
     language: 'xml',
-    summary: 'RedMagic-style side FPS pill + expandable Game Space Deck with 1-Tap POCO M7, One-Tap/SMG switch & Wild Boost.',
+    summary: 'Game Turbo rounded side FPS pill + swipe-to-open Game Space Deck with Prime Pro, Hybrid Gun, 144Hz Spoof, 0.50x GPU scale & Multi-Combo.',
     content: `<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
@@ -5527,9 +6535,9 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
             android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
-            <Button android:id="@+id/btnDeckOneTap" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="1-TAP" android:textSize="10sp" />
-            <Button android:id="@+id/btnDeckSmg" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="SMG" android:textSize="10sp" />
-            <Button android:id="@+id/btnDeckPocoM7" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:backgroundTint="#181A22" android:padding="0dp" android:text="POCO M7" android:textColor="#F4F4F5" android:textSize="9sp" />
+            <Button android:id="@+id/btnDeckHybrid" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="HYBRID" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckOneTap" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="1-TAP" android:textSize="9sp" />
+            <Button android:id="@+id/btnDeckSmg" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:padding="0dp" android:text="SMG" android:textSize="9sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -5538,7 +6546,18 @@ class HeadLevelCrosshairView @JvmOverloads constructor(
             android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
-            <Button android:id="@+id/btnDeckGpuScale" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="GPU:0.75x" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckPrimePro" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:backgroundTint="#181A22" android:padding="0dp" android:text="PRIME" android:textColor="#F4F4F5" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckSpoof" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="SPOOF:OFF" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckCombo" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:padding="0dp" android:text="COMBO:OFF" android:textSize="9sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnDeckGpuScale" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="GPU:0.50x" android:textSize="9sp" android:textStyle="bold" />
             <Button android:id="@+id/btnDeckZeroLag" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:backgroundTint="#10B981" android:padding="0dp" android:text="0-LAG PC" android:textColor="#07070A" android:textSize="9sp" android:textStyle="bold" />
         </LinearLayout>
 

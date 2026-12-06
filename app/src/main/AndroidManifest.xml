@@ -32,6 +32,11 @@
             android:name=".MainActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".UnlockLaunchActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar" />
+
         <service
             android:name=".JuliusAutoDetectService"
             android:enabled="true"

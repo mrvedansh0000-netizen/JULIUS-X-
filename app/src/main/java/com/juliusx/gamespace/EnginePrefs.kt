@@ -23,7 +23,7 @@ object EnginePrefs {
     }
 
     fun getWeaponStyle(context: Context): String =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("weapon_style", "ONE_TAP") ?: "ONE_TAP"
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("weapon_style", "HYBRID") ?: "HYBRID"
 
     fun setWeaponStyle(context: Context, style: String) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("weapon_style", style).apply()
@@ -47,7 +47,7 @@ object EnginePrefs {
     }
 
     fun getHorizonOffsetDp(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("horizon_offset", -16)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("horizon_offset", -18)
 
     fun setHorizonOffsetDp(context: Context, offset: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("horizon_offset", offset).apply()
@@ -108,18 +108,33 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("thermal_guard", enabled).apply()
     }
 
+    fun getSpoofProfile(context: Context): String =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("spoof_profile", "OFF") ?: "OFF"
+
+    fun setSpoofProfile(context: Context, profile: String) {
+        val nextTier = if (profile != "OFF") "SPOOF144" else getFpsExpanderTier(context)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putString("spoof_profile", profile)
+            .putString("fps_expander_tier", nextTier)
+            .putBoolean("fps_120_boost", nextTier == "90TO120" || nextTier == "SPOOF144")
+            .apply()
+        notifyOverlay(context)
+    }
+
     fun getFpsExpanderTier(context: Context): String =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("fps_expander_tier", "OFF") ?: "OFF"
 
     fun setFpsExpanderTier(context: Context, tier: String) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putString("fps_expander_tier", tier)
-            .putBoolean("fps_120_boost", tier == "90TO120")
+            .putBoolean("fps_120_boost", tier == "90TO120" || tier == "SPOOF144")
             .apply()
     }
 
-    fun isFps120BoostEnabled(context: Context): Boolean =
-        getFpsExpanderTier(context) == "90TO120"
+    fun isFps120BoostEnabled(context: Context): Boolean {
+        val tier = getFpsExpanderTier(context)
+        return tier == "90TO120" || tier == "SPOOF144"
+    }
 
     fun setFps120BoostEnabled(context: Context, enabled: Boolean) {
         setFpsExpanderTier(context, if (enabled) "90TO120" else "OFF")
@@ -140,7 +155,7 @@ object EnginePrefs {
 
     fun setRenderScale(context: Context, scale: Float) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
-            .putFloat("render_scale", scale)
+            .putFloat("render_scale", scale.coerceIn(0.50f, 1.0f))
             .putBoolean("smooth_graphics", scale < 0.95f)
             .apply()
     }
@@ -160,9 +175,21 @@ object EnginePrefs {
     fun setTargetZone(context: Context, zone: String) {
         val weapon = getWeaponStyle(context)
         val liftPx = when (zone) {
-            "NECK" -> if (weapon == "SMG_SPRAY") 150 else 215
-            "CHEST" -> if (weapon == "SMG_SPRAY") 115 else 145
-            else -> if (weapon == "SMG_SPRAY") 185 else 280
+            "NECK" -> when (weapon) {
+                "SMG_SPRAY" -> 150
+                "HYBRID" -> 185
+                else -> 215
+            }
+            "CHEST" -> when (weapon) {
+                "SMG_SPRAY" -> 115
+                "HYBRID" -> 130
+                else -> 145
+            }
+            else -> when (weapon) {
+                "SMG_SPRAY" -> 185
+                "HYBRID" -> 235
+                else -> 280
+            }
         }
         val horizonDp = when (zone) {
             "NECK" -> -6
@@ -191,10 +218,10 @@ object EnginePrefs {
     }
 
     fun getPluginsJson(context: Context): String? =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("ax_plugins_json", null)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString("ax_plugins_json_v2", null)
 
     fun setPluginsJson(context: Context, json: String) {
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("ax_plugins_json", json).apply()
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putString("ax_plugins_json_v2", json).apply()
     }
 
     fun isMaxTouchSpeed(context: Context): Boolean =
@@ -220,6 +247,8 @@ object EnginePrefs {
             level == "OFF" -> 110
             weapon == "SMG_SPRAY" && level == "MAX" -> 145
             weapon == "SMG_SPRAY" -> 185
+            weapon == "HYBRID" && level == "MAX" -> 86
+            weapon == "HYBRID" -> 108
             level == "MAX" -> 75
             else -> 95
         }
@@ -227,6 +256,8 @@ object EnginePrefs {
             level == "OFF" -> 200
             weapon == "SMG_SPRAY" && level == "MAX" -> 185
             weapon == "SMG_SPRAY" -> 155
+            weapon == "HYBRID" && level == "MAX" -> 240
+            weapon == "HYBRID" -> 205
             level == "MAX" -> 280
             else -> 235
         }
@@ -240,14 +271,14 @@ object EnginePrefs {
     }
 
     fun getMacroSpeedMs(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_speed_ms", 75)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_speed_ms", 86)
 
     fun setMacroSpeedMs(context: Context, ms: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("macro_speed_ms", ms).apply()
     }
 
     fun getMacroLiftPx(context: Context): Int =
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_lift_px", 280)
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("macro_lift_px", 240)
 
     fun setMacroLiftPx(context: Context, px: Int) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putInt("macro_lift_px", px).apply()
@@ -258,6 +289,36 @@ object EnginePrefs {
 
     fun setMacroJHook(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("macro_j_hook", enabled).apply()
+    }
+
+    fun isMultiComboEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getBoolean("multi_combo_enabled", false)
+
+    fun setMultiComboEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit().putBoolean("multi_combo_enabled", enabled).apply()
+        notifyOverlay(context)
+    }
+
+    fun getMultiComboDelayMs(context: Context): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("multi_combo_delay_ms", 45)
+
+    fun setMultiComboDelayMs(context: Context, delayMs: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putInt("multi_combo_delay_ms", delayMs.coerceIn(20, 140))
+            .apply()
+    }
+
+    fun getComboNodeX(context: Context, idx: Int, defaultX: Int): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("combo_node_${idx}_x", defaultX)
+
+    fun getComboNodeY(context: Context, idx: Int, defaultY: Int): Int =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getInt("combo_node_${idx}_y", defaultY)
+
+    fun saveComboNodePos(context: Context, idx: Int, x: Int, y: Int) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .putInt("combo_node_${idx}_x", x)
+            .putInt("combo_node_${idx}_y", y)
+            .apply()
     }
 
     fun isAutoCoachEnabled(context: Context): Boolean =
@@ -316,7 +377,8 @@ object EnginePrefs {
                 .putBoolean("diablo_mode", true)
                 .putBoolean("engine_master_on", true)
                 .putBoolean("thermal_guard", true)
-                .putString("fps_expander_tier", "90TO120")
+                .putString("spoof_profile", "S24_ULTRA")
+                .putString("fps_expander_tier", "SPOOF144")
                 .putBoolean("fps_120_boost", true)
                 .putString("touch_boost_tier", "360HZ")
                 .putBoolean("smooth_graphics", true)
@@ -324,13 +386,14 @@ object EnginePrefs {
                 .putBoolean("dnd_enabled", true)
                 .putBoolean("display_clarity", true)
                 .putString("perf_mode", "WILD")
+                .putString("weapon_style", "HYBRID")
                 .putString("macro_level", "MAX")
-                .putInt("macro_speed_ms", 75)
-                .putInt("macro_lift_px", 280)
+                .putInt("macro_speed_ms", 86)
+                .putInt("macro_lift_px", 240)
                 .putInt("stage1_break_pct", 68)
-                .putFloat("render_scale", 0.75f)
+                .putFloat("render_scale", 0.50f)
                 .putBoolean("macro_j_hook", true)
-                .putString("last_coach_note", "DIABLO MODE ON · 90->120 FPS + 360Hz Touch + Thermal Guard")
+                .putString("last_coach_note", "DIABLO MODE ON · 144Hz Spoof + 0.50x Ultra Smooth + Thermal Guard")
                 .apply()
         } else {
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
@@ -345,6 +408,7 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean("engine_master_on", false)
             .putBoolean("diablo_mode", false)
+            .putString("spoof_profile", "OFF")
             .putString("fps_expander_tier", "OFF")
             .putBoolean("fps_120_boost", false)
             .putString("touch_boost_tier", "OFF")
@@ -355,6 +419,7 @@ object EnginePrefs {
             .putInt("stage1_break_pct", 68)
             .putBoolean("dnd_enabled", false)
             .putBoolean("display_clarity", false)
+            .putBoolean("multi_combo_enabled", false)
             .putString("perf_mode", "BAL")
             .putString("macro_level", "OFF")
             .apply()
@@ -366,9 +431,9 @@ object EnginePrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putInt("dpi", 360)
             .putString("aim_mode", "HEAD_DRAG")
-            .putString("weapon_style", "ONE_TAP")
+            .putString("weapon_style", "HYBRID")
             .putString("target_zone", "HEAD")
-            .putString("perf_mode", "RISE")
+            .putString("perf_mode", "WILD")
             .putInt("precision_lock", 90)
             .putInt("horizon_offset", -18)
             .putFloat("reticle_scale", 1.0f)
@@ -376,7 +441,7 @@ object EnginePrefs {
             .putBoolean("horizon_enabled", true)
             .putBoolean("circular_enabled", true)
             .putBoolean("smooth_graphics", true)
-            .putFloat("render_scale", 0.65f)
+            .putFloat("render_scale", 0.50f)
             .putBoolean("thermal_guard", true)
             .putBoolean("diablo_mode", false)
             .putString("fps_expander_tier", "40TO60")
@@ -389,21 +454,21 @@ object EnginePrefs {
             .putBoolean("engine_master_on", true)
             .putBoolean("always_show_floating", true)
             .putString("macro_level", "MAX")
-            .putInt("macro_speed_ms", 70)
-            .putInt("macro_lift_px", 265)
+            .putInt("macro_speed_ms", 86)
+            .putInt("macro_lift_px", 240)
             .putInt("stage1_break_pct", 70)
             .putBoolean("macro_j_hook", true)
-            .putString("last_coach_note", "LOW-END 0.65x ZERO-LAG + PC HEAD ARMED (360 DPI)")
+            .putString("last_coach_note", "0.50x EXTREME ZERO-LAG + ALL-GUN HYBRID ARMED (360 DPI)")
             .apply()
-        AxPluginManager.enablePluginById(context, "ax-zero-lag-pc-head")
+        AxPluginManager.enablePluginById(context, "ax-julius-prime-all-in-one")
         notifyOverlay(context)
     }
 
-    fun applyPocoM7ProPreset(context: Context) {
+    fun applyPrimeProPreset(context: Context) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
             .putInt("dpi", 440)
             .putString("aim_mode", "HEAD_DRAG")
-            .putString("weapon_style", "ONE_TAP")
+            .putString("weapon_style", "HYBRID")
             .putString("target_zone", "HEAD")
             .putString("perf_mode", "WILD")
             .putInt("precision_lock", 86)
@@ -413,9 +478,10 @@ object EnginePrefs {
             .putBoolean("horizon_enabled", true)
             .putBoolean("circular_enabled", true)
             .putBoolean("smooth_graphics", true)
-            .putFloat("render_scale", 0.75f)
+            .putFloat("render_scale", 0.65f)
             .putBoolean("thermal_guard", true)
-            .putString("fps_expander_tier", "90TO120")
+            .putString("spoof_profile", "S24_ULTRA")
+            .putString("fps_expander_tier", "SPOOF144")
             .putBoolean("fps_120_boost", true)
             .putString("touch_boost_tier", "360HZ")
             .putBoolean("max_touch_speed", true)
@@ -425,12 +491,12 @@ object EnginePrefs {
             .putBoolean("engine_master_on", true)
             .putBoolean("always_show_floating", true)
             .putString("macro_level", "MAX")
-            .putInt("macro_speed_ms", 75)
-            .putInt("macro_lift_px", 280)
+            .putInt("macro_speed_ms", 86)
+            .putInt("macro_lift_px", 240)
             .putInt("stage1_break_pct", 68)
             .putBoolean("macro_j_hook", true)
-            .putString("last_coach_note", "POCO M7 Pro + 90->120 FPS + 360Hz Touch Armed (440 DPI)")
-            .putBoolean("poco_m7_applied", true)
+            .putString("last_coach_note", "Prime Pro + 144Hz Spoof + All-Gun Hybrid Armed (440 DPI)")
+            .putBoolean("prime_pro_applied", true)
             .apply()
         notifyOverlay(context)
     }

@@ -105,4 +105,22 @@ class JuliusMacroService : AccessibilityService() {
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         dispatchGesture(gesture, null, null)
     }
+
+    fun dispatchMultiCombo(nodes: List<Pair<Float, Float>>, delayMs: Long, context: Context) {
+        if (nodes.isEmpty()) return
+        val stepDelay = delayMs.coerceIn(20L, 140L)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        nodes.forEachIndexed { index, (x, y) ->
+            mainHandler.postDelayed({
+                if (index == 0) {
+                    triggerHeadDrag(x, y, context)
+                } else {
+                    val tapPath = Path().apply { moveTo(x, y) }
+                    val tapStroke = GestureDescription.StrokeDescription(tapPath, 0L, 28L)
+                    val tapGesture = GestureDescription.Builder().addStroke(tapStroke).build()
+                    dispatchGesture(tapGesture, null, null)
+                }
+            }, index * stepDelay)
+        }
+    }
 }

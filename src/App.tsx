@@ -3,9 +3,16 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ChevronLeft } from 'lucide-react';
 import { ActiveTab, TopNav } from './components/TopNav';
 import { SplashOverlay } from './components/SplashOverlay';
+import { UnlockLaunchOverlay } from './components/UnlockLaunchOverlay';
 import { AnimatedBackdrop3D } from './components/AnimatedBackdrop3D';
 import { EngineOverview } from './components/EngineOverview';
-import { AxPluginModule, PluginsManager, STARTER_AX_PLUGINS } from './components/PluginsManager';
+import {
+  AxPluginModule,
+  AxPluginSettings,
+  PluginsManager,
+  STARTER_AX_PLUGINS,
+  buildCommandsFromSettings,
+} from './components/PluginsManager';
 import { SensitivityLab } from './components/SensitivityLab';
 import { OverlayHudSimulator } from './components/OverlayHudSimulator';
 import { GamePerformanceMode, InGameSpaceDrawer } from './components/InGameSpaceDrawer';
@@ -21,11 +28,12 @@ import {
   LOW_END_ZERO_LAG_PRESET,
   MacroConfig,
   MacroLevel,
-  POCO_M7_PRESET,
+  MultiComboNode,
+  PRIME_PRO_PRESET,
   SavedSensitivityPreset,
+  SpoofDeviceProfile,
   TouchRateTier,
   WeaponAimType,
-  WeaponClassPreset,
   generateBestSensitivity,
   getFpsExpanderConfig,
   getGpuScaleConfig,
@@ -38,16 +46,26 @@ import {
   analyzeDragHistory,
 } from './utils/dragCoachEngine';
 import { useFpsMonitor } from './hooks/useFpsMonitor';
-import { playDiabloIgnition, playJuliusVoice } from './utils/cyberVoice';
+import { playDiabloIgnition, playJuliusVoice, playUnlockImpact } from './utils/cyberVoice';
 
 const STORAGE_KEYS = {
   GAMES: 'julius_x_games_v2',
   PRESETS: 'julius_x_sens_presets_v1',
-  PLUGINS: 'julius_x_ax_plugins_v1',
+  PLUGINS: 'julius_x_ax_plugins_v2',
 };
+
+const DEFAULT_MULTI_COMBO_NODES: MultiComboNode[] = [
+  { id: 1, label: 'Fire Drag', xPct: 78, yPct: 68, enabled: true },
+  { id: 2, label: 'Sit', xPct: 66, yPct: 78, enabled: true },
+  { id: 3, label: 'Gloo Wall', xPct: 24, yPct: 62, enabled: true },
+];
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
+  const [unlockOverlay, setUnlockOverlay] = useState<{
+    visible: boolean;
+    game: DetectedGame | null;
+  }>({ visible: false, game: null });
   const [activeTab, setActiveTab] = useState<ActiveTab>('engine');
 
   // Session-only runtime states (auto-reset on close so device settings never stay altered)
@@ -60,18 +78,23 @@ export default function App() {
   const [thermalGuard, setThermalGuard] = useState<boolean>(true);
   const [fpsExpanderTier, setFpsExpanderTier] = useState<FpsExpanderTier>('60to90');
   const [touchRateTier, setTouchRateTier] = useState<TouchRateTier>('240hz');
-  const [gpuScaleTier, setGpuScaleTier] = useState<GpuScaleTier>('smooth');
+  const [gpuScaleTier, setGpuScaleTier] = useState<GpuScaleTier>('ultra-light');
+  const [spoofProfile, setSpoofProfile] = useState<SpoofDeviceProfile>('s24-ultra');
   const [botTargetZone, setBotTargetZone] = useState<BotTargetZone>('head');
   const [smoothGraphics, setSmoothGraphics] = useState<boolean>(true);
   const [autoResetOnClose, setAutoResetOnClose] = useState<boolean>(true);
   const [zeroLagIsolation, setZeroLagIsolation] = useState<boolean>(true);
+  const [multiComboEnabled, setMultiComboEnabled] = useState<boolean>(true);
+  const [multiComboDelayMs, setMultiComboDelayMs] = useState<number>(65);
+  const [multiComboNodes, setMultiComboNodes] =
+    useState<MultiComboNode[]>(DEFAULT_MULTI_COMBO_NODES);
   const [boostCount, setBoostCount] = useState<number>(0);
   const [lastBoostInfo, setLastBoostInfo] = useState<{ pkg: string; timestamp: string } | null>(
     null,
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  // Floating Game Space & HUD shared state
+  // Floating Game Turbo & HUD shared state
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [perfMode, setPerfMode] = useState<GamePerformanceMode>('rise');
   const [brightnessPct, setBrightnessPct] = useState<number>(100);
@@ -85,8 +108,8 @@ export default function App() {
 
   const [densityDpi, setDensityDpi] = useState<number>(440);
   const [aimMode, setAimMode] = useState<AimFocusMode>('head-drag');
-  const [weaponType, setWeaponType] = useState<WeaponAimType>('one-tap');
-  const [macroConfig, setMacroConfig] = useState<MacroConfig>(POCO_M7_PRESET.macro);
+  const [weaponType, setWeaponType] = useState<WeaponAimType>('hybrid');
+  const [macroConfig, setMacroConfig] = useState<MacroConfig>(PRIME_PRO_PRESET.macro);
 
   const [shotHistory, setShotHistory] = useState<ShotSample[]>([]);
   const [autoCoachEnabled, setAutoCoachEnabled] = useState<boolean>(true);
@@ -160,7 +183,6 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handleUnload);
   }, [autoResetOnClose]);
 
-  // Global right-edge swipe-left listener so user can slide open Floating Game Space anywhere
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       if (window.innerWidth - e.clientX <= 36) {
@@ -188,7 +210,7 @@ export default function App() {
     };
   }, []);
 
-  // Live RAF FPS monitor runs continuously for real-time floating FPS badge + dashboard
+  // Pure measured real FPS & live network ping monitor
   const telemetry = useFpsMonitor(
     true,
     boostCount,
@@ -213,12 +235,14 @@ export default function App() {
     setFpsExpanderTier('off');
     setTouchRateTier('standard');
     setGpuScaleTier('native');
+    setSpoofProfile('off');
     setSmoothGraphics(false);
     setThermalGuard(false);
     setDisplayClarityEnabled(false);
+    setMultiComboEnabled(false);
     setPerfMode('balanced');
     setPlugins((prev) => prev.map((p) => ({ ...p, enabled: false })));
-    showToast('All active boosts, FPS Expander, Touch Boost & plugins reset to OFF.');
+    showToast('All active boosts, 144Hz spoof, GPU downscale & plugins reset to OFF.');
   };
 
   const handleToggleEngine = () => {
@@ -233,7 +257,7 @@ export default function App() {
       }
       playJuliusVoice();
       setEngineActive(true);
-      showToast('JULIUS X ON — Engine & Floating Game Space Armed.');
+      showToast('JULIUS X ON — Game Turbo & Safe Ping Guard Armed.');
     } else {
       handleResetAllSession();
     }
@@ -245,14 +269,14 @@ export default function App() {
     if (next) {
       playDiabloIgnition();
       setEngineActive(true);
-      setFpsExpanderTier('90to120');
+      setFpsExpanderTier(spoofProfile !== 'off' ? 'spoof144' : '90to120');
       setTouchRateTier('360hz');
       setPerfMode('diablo');
       setSmoothGraphics(true);
       setThermalGuard(true);
       setZeroLagIsolation(true);
       setBoostCount((c) => c + 1);
-      showToast('DIABLO MODE ON — 90→120 FPS Expander, 360Hz Touch & Thermal Guard Armed!');
+      showToast('DIABLO MODE ON — 144Hz Override, 360Hz Touch & Safe Ping Lock Armed!');
     } else {
       setPerfMode('balanced');
       showToast('DIABLO MODE OFF — Returned to balanced pacing.');
@@ -263,7 +287,7 @@ export default function App() {
     setPerfMode(mode);
     if (mode === 'diablo') {
       setDiabloMode(true);
-      setFpsExpanderTier('90to120');
+      setFpsExpanderTier(spoofProfile !== 'off' ? 'spoof144' : '90to120');
       setTouchRateTier('360hz');
       setSmoothGraphics(true);
     } else if (mode === 'rise') {
@@ -284,16 +308,18 @@ export default function App() {
     setThermalGuard(next);
     showToast(
       next
-        ? 'Thermal Throttle Guard ON — Background compiles & sync paused to reduce heat.'
-        : 'Thermal Throttle Guard OFF.',
+        ? 'Thermal & Ping Guard ON — Lowering heat while keeping Wi-Fi/carrier daemons untouched.'
+        : 'Thermal & Ping Guard OFF.',
     );
   };
 
   const handleChangeFpsExpanderTier = (tier: FpsExpanderTier) => {
     setFpsExpanderTier(tier);
     const cfg = getFpsExpanderConfig(tier);
-    if (tier === '40to60') setGpuScaleTier('ultra-light');
-    else if (tier === '60to90' || tier === '90to120') setGpuScaleTier('smooth');
+    if (tier === '40to60') setGpuScaleTier('potato');
+    else if (tier === '60to90' || tier === '90to120' || tier === 'spoof144') {
+      setGpuScaleTier('ultra-light');
+    }
     showToast(
       tier === 'off'
         ? 'FPS Expander OFF — Native device refresh rate.'
@@ -314,7 +340,20 @@ export default function App() {
     setGpuScaleTier(tier);
     setSmoothGraphics(tier !== 'native');
     const cfg = getGpuScaleConfig(tier);
-    showToast(`GPU Render Scale set to ${cfg.label}`);
+    showToast(`Resolution Lag Killer set to ${cfg.label}`);
+  };
+
+  const handleChangeSpoofProfile = (profile: SpoofDeviceProfile) => {
+    setSpoofProfile(profile);
+    if (profile !== 'off') {
+      setFpsExpanderTier('spoof144');
+      showToast(
+        '144 FPS Spoof Override Armed — GameManager --fps 144 + peak_refresh_rate 144.0 applied.',
+      );
+    } else {
+      setFpsExpanderTier('90to120');
+      showToast('Device Spoof Override turned OFF — Native hardware target restored.');
+    }
   };
 
   const handleChangeBotTargetZone = (zone: BotTargetZone) => {
@@ -328,11 +367,11 @@ export default function App() {
   const handleToggleSmoothGraphics = () => {
     const next = !smoothGraphics;
     setSmoothGraphics(next);
-    setGpuScaleTier(next ? 'smooth' : 'native');
+    setGpuScaleTier(next ? 'potato' : 'native');
     showToast(
       next
-        ? 'Ultra-Smooth Graphics ON (0.75x GameManager scale for zero stutter).'
-        : 'Ultra-Smooth Graphics OFF (Native 1.0x render scale).',
+        ? 'Max-Smooth Graphics ON (0.50x resolution scale for zero lag on any device).'
+        : 'Max-Smooth Graphics OFF (Native 1.0x render scale).',
     );
   };
 
@@ -351,11 +390,27 @@ export default function App() {
     );
   };
 
+  const handleUpdatePluginSettings = (id: string, nextSettings: AxPluginSettings) => {
+    setPlugins((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        return {
+          ...p,
+          settings: nextSettings,
+          commands: buildCommandsFromSettings(nextSettings),
+        };
+      }),
+    );
+    showToast(
+      `Updated plugin config: ${nextSettings.renderScale.toFixed(2)}x scale · ${nextSettings.targetFps} FPS · ${nextSettings.touchHz}Hz`,
+    );
+  };
+
   const handleAddPlugin = (plugin: AxPluginModule, blockedCount: number) => {
     setPlugins((prev) => [plugin, ...prev]);
     showToast(
       blockedCount > 0
-        ? `Imported "${plugin.name}" (${blockedCount} unsafe command(s) stripped for safety).`
+        ? `Imported "${plugin.name}" (${blockedCount} ping-breaking/unsafe command(s) stripped).`
         : `Imported AX Manager plugin "${plugin.name}".`,
     );
   };
@@ -377,7 +432,7 @@ export default function App() {
       second: '2-digit',
     });
     setLastBoostInfo({ pkg, timestamp: timeStr });
-    showToast(`Executed safe FPS Expander + Touch Rate + Thermal boost for ${pkg}.`);
+    showToast(`Executed ping-safe 144Hz/Downscale + Thermal Guard boost for ${pkg}.`);
   };
 
   const handleAddGame = (packageName: string, title: string) => {
@@ -390,7 +445,7 @@ export default function App() {
       title,
       genre: 'Custom Game',
       autoBoost: true,
-      targetFps: 120,
+      targetFps: 144,
     };
     setGames((prev) => [nextGame, ...prev]);
     showToast(`Added ${title} (${packageName}) to Game Detector.`);
@@ -406,8 +461,9 @@ export default function App() {
     );
   };
 
+  // Triggers cinematic Krafton/BGMI-style UNLOCK intro overlay + theater impact sound before opening HUD
   const handleLaunchGameHud = (game: DetectedGame) => {
-    playJuliusVoice();
+    playUnlockImpact();
     setSelectedHudGamePkg(game.packageName);
     setEngineActive(true);
     setBoostCount((c) => c + 1);
@@ -419,9 +475,17 @@ export default function App() {
         second: '2-digit',
       }),
     });
+    setUnlockOverlay({ visible: true, game });
+  };
+
+  const handleUnlockComplete = () => {
+    const launched = unlockOverlay.game;
+    setUnlockOverlay({ visible: false, game: null });
     setActiveTab('hud');
     setDrawerOpen(true);
-    showToast(`Launched ${game.title} with Floating Game Space & Live FPS Deck!`);
+    if (launched) {
+      showToast(`UNLOCKED ${launched.title} — Game Turbo & Multi-Combo HUD Active!`);
+    }
   };
 
   const handleLaunchFreeFire = () => {
@@ -439,14 +503,20 @@ export default function App() {
 
   const handleChangeMacroLevel = (level: MacroLevel) => {
     setMacroConfig(getRecommendedMacro(level, weaponType, botTargetZone));
+    const gunLabel =
+      weaponType === 'hybrid'
+        ? 'All-Gun Hybrid'
+        : weaponType === 'one-tap'
+          ? 'One-Tap'
+          : 'SMG Spray';
     showToast(
       level === 'off'
         ? 'AI Trigger turned OFF.'
-        : `AI Trigger set to ${level.toUpperCase()} (${botTargetZone.toUpperCase()} · ${weaponType === 'one-tap' ? 'One-Tap' : 'SMG Spray'}).`,
+        : `AI Trigger set to ${level.toUpperCase()} (${botTargetZone.toUpperCase()} · ${gunLabel}).`,
     );
   };
 
-  const currentPrecisionLock = Number(localStorage.getItem('julius_x_precision_lock_v1') || 86);
+  const currentPrecisionLock = Number(localStorage.getItem('julius_x_precision_lock_v1') || 88);
   const coachDiagnosis: CoachDiagnosis = analyzeDragHistory(
     shotHistory,
     macroConfig,
@@ -503,25 +573,27 @@ export default function App() {
     showToast(`Applied Drag Coach Fix: ${coachDiagnosis.actionTaken}`);
   };
 
-  const handleApplyPocoM7Setup = () => {
-    setDensityDpi(POCO_M7_PRESET.densityDpi);
-    setAimMode(POCO_M7_PRESET.aimMode);
-    setWeaponType(POCO_M7_PRESET.weaponType);
-    setMacroConfig(POCO_M7_PRESET.macro);
-    setFpsExpanderTier(POCO_M7_PRESET.fpsExpanderTier);
-    setTouchRateTier(POCO_M7_PRESET.touchRateTier);
-    setGpuScaleTier(POCO_M7_PRESET.gpuScaleTier);
-    setBotTargetZone(POCO_M7_PRESET.botTargetZone);
+  const handleApplyPrimeProSetup = () => {
+    setDensityDpi(PRIME_PRO_PRESET.densityDpi);
+    setAimMode(PRIME_PRO_PRESET.aimMode);
+    setWeaponType(PRIME_PRO_PRESET.weaponType);
+    setMacroConfig(PRIME_PRO_PRESET.macro);
+    setSpoofProfile('s24-ultra');
+    setFpsExpanderTier('spoof144');
+    setTouchRateTier(PRIME_PRO_PRESET.touchRateTier);
+    setGpuScaleTier(PRIME_PRO_PRESET.gpuScaleTier);
+    setBotTargetZone(PRIME_PRO_PRESET.botTargetZone);
     setPerfMode('diablo');
     setZeroLagIsolation(true);
     setThermalGuard(true);
     setSmoothGraphics(true);
+    setMultiComboEnabled(true);
     setEngineActive(true);
     setShizukuConnected(true);
     setOverlayPermission(true);
     setUsageAccessPermission(true);
     setMacroPermission(true);
-    localStorage.setItem('julius_x_precision_lock_v1', String(POCO_M7_PRESET.precisionLockStrength));
+    localStorage.setItem('julius_x_precision_lock_v1', String(PRIME_PRO_PRESET.precisionLockStrength));
     localStorage.setItem('julius_x_persistent_circle_v1', 'true');
     const ffPkg =
       games.find((g) => g.packageName.includes('freefire'))?.packageName ?? 'com.dts.freefiremax';
@@ -533,7 +605,7 @@ export default function App() {
       second: '2-digit',
     });
     setLastBoostInfo({ pkg: ffPkg, timestamp: timeStr });
-    showToast('1-Click POCO M7 Pro Setup: 440 DPI · 90→120 FPS · 360Hz Touch · Thermal Guard ON!');
+    showToast('1-Click Prime Pro Armed: 440 DPI · All-Gun Hybrid · 144Hz Spoof · 360Hz Touch!');
   };
 
   const handleApplyLowEndZeroLagSetup = () => {
@@ -549,9 +621,10 @@ export default function App() {
     setZeroLagIsolation(true);
     setThermalGuard(true);
     setSmoothGraphics(true);
+    setMultiComboEnabled(true);
     setEngineActive(true);
     setPlugins((prev) =>
-      prev.map((p) => (p.id === 'ax-zero-lag-pc-head' ? { ...p, enabled: true } : p)),
+      prev.map((p) => (p.id === 'ax-julius-prime-all-in-one' ? { ...p, enabled: true } : p)),
     );
     localStorage.setItem(
       'julius_x_precision_lock_v1',
@@ -568,7 +641,7 @@ export default function App() {
       second: '2-digit',
     });
     setLastBoostInfo({ pkg: ffPkg, timestamp: timeStr });
-    showToast('Low-End Zero-Lag + PC Head Armed: 0.65x GPU · 40→60 FPS · 360Hz Touch · AX Plugin ON!');
+    showToast('0.50x Extreme Zero-Lag Armed: All-Gun Hybrid · 360Hz Touch · AX Prime Core ON!');
   };
 
   const handleSavePreset = (name: string) => {
@@ -621,6 +694,12 @@ export default function App() {
       <div className="relative z-10">
         <SplashOverlay visible={showSplash} onDismiss={() => setShowSplash(false)} />
 
+        <UnlockLaunchOverlay
+          visible={unlockOverlay.visible}
+          gameTitle={unlockOverlay.game?.title ?? 'Free Fire MAX'}
+          onComplete={handleUnlockComplete}
+        />
+
         <TopNav
           activeTab={activeTab}
           onTabChange={setActiveTab}
@@ -666,6 +745,8 @@ export default function App() {
                   onChangeTouchRateTier={handleChangeTouchRateTier}
                   gpuScaleTier={gpuScaleTier}
                   onChangeGpuScaleTier={handleChangeGpuScaleTier}
+                  spoofProfile={spoofProfile}
+                  onChangeSpoofProfile={handleChangeSpoofProfile}
                   botTargetZone={botTargetZone}
                   onChangeBotTargetZone={handleChangeBotTargetZone}
                   smoothGraphics={smoothGraphics}
@@ -690,6 +771,8 @@ export default function App() {
                         : 'Frame Guard ON — Minimizing frame pacing spikes.',
                     );
                   }}
+                  multiComboEnabled={multiComboEnabled}
+                  onToggleMultiCombo={() => setMultiComboEnabled((v) => !v)}
                   activePluginsCount={activePluginsCount}
                   onOpenPluginsTab={() => setActiveTab('plugins')}
                   telemetry={telemetry}
@@ -699,7 +782,7 @@ export default function App() {
                   onToggleGameAutoBoost={handleToggleGameAutoBoost}
                   onLaunchGameHud={handleLaunchGameHud}
                   onRunBoost={handleRunBoost}
-                  onApplyPocoM7Setup={handleApplyPocoM7Setup}
+                  onApplyPrimeProSetup={handleApplyPrimeProSetup}
                   onApplyLowEndZeroLagSetup={handleApplyLowEndZeroLagSetup}
                   weaponType={weaponType}
                   onChangeWeaponType={handleChangeWeaponType}
@@ -724,6 +807,7 @@ export default function App() {
                 <PluginsManager
                   plugins={plugins}
                   onTogglePlugin={handleTogglePlugin}
+                  onUpdatePluginSettings={handleUpdatePluginSettings}
                   onAddPlugin={handleAddPlugin}
                   onRemovePlugin={handleRemovePlugin}
                   autoResetOnClose={autoResetOnClose}
@@ -740,7 +824,7 @@ export default function App() {
                   onChangeWeaponType={handleChangeWeaponType}
                   touchRateTier={touchRateTier}
                   onChangeTouchRateTier={handleChangeTouchRateTier}
-                  onApplyPocoM7Setup={handleApplyPocoM7Setup}
+                  onApplyPrimeProSetup={handleApplyPrimeProSetup}
                   onApplyWeaponClassPreset={(wp) => {
                     setDensityDpi(wp.densityDpi);
                     setAimMode(wp.aimMode);
@@ -780,7 +864,7 @@ export default function App() {
                   onApplyCoachFix={handleApplyCoachFix}
                   displayClarityEnabled={displayClarityEnabled}
                   onToggleDisplayClarity={() => setDisplayClarityEnabled((v) => !v)}
-                  onApplyPocoM7Setup={handleApplyPocoM7Setup}
+                  onApplyPrimeProSetup={handleApplyPrimeProSetup}
                   onApplyLowEndZeroLagSetup={handleApplyLowEndZeroLagSetup}
                   fpsExpanderTier={fpsExpanderTier}
                   onChangeFpsExpanderTier={handleChangeFpsExpanderTier}
@@ -788,6 +872,8 @@ export default function App() {
                   onChangeTouchRateTier={handleChangeTouchRateTier}
                   gpuScaleTier={gpuScaleTier}
                   onChangeGpuScaleTier={handleChangeGpuScaleTier}
+                  spoofProfile={spoofProfile}
+                  onChangeSpoofProfile={handleChangeSpoofProfile}
                   botTargetZone={botTargetZone}
                   onChangeBotTargetZone={handleChangeBotTargetZone}
                   thermalGuard={thermalGuard}
@@ -798,6 +884,12 @@ export default function App() {
                   onChangeBrightnessPct={setBrightnessPct}
                   dndEnabled={dndEnabled}
                   onToggleDnd={() => setDndEnabled((v) => !v)}
+                  multiComboEnabled={multiComboEnabled}
+                  onToggleMultiCombo={() => setMultiComboEnabled((v) => !v)}
+                  multiComboDelayMs={multiComboDelayMs}
+                  onChangeMultiComboDelayMs={setMultiComboDelayMs}
+                  multiComboNodes={multiComboNodes}
+                  onUpdateMultiComboNodes={setMultiComboNodes}
                   drawerOpen={drawerOpen}
                   onChangeDrawerOpen={setDrawerOpen}
                   onResetAllSession={handleResetAllSession}
@@ -809,18 +901,18 @@ export default function App() {
           </AnimatePresence>
         </main>
 
-        {/* Global Right-Edge Floating FPS Pill & Slide-Out Game Space Drawer (active across all non-HUD tabs) */}
+        {/* Global Game Turbo Right-Edge Capsule (Real FPS + Live Ping ms) */}
         {activeTab !== 'hud' && !drawerOpen && (
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label="Swipe left or tap for Floating Game Space & Live FPS"
-            className="fixed right-0 top-1/2 z-40 flex -translate-y-1/2 items-center gap-1 rounded-l-xl border border-r-0 border-white/20 bg-[#111217]/95 py-3 pl-2 pr-1.5 font-mono text-[10px] font-bold text-zinc-100 shadow-2xl backdrop-blur-xl transition-colors hover:border-[#FF2E4C]/70 hover:text-[#FF2E4C]"
+            aria-label="Swipe left or tap for Game Turbo & Real FPS"
+            className="fixed right-0 top-1/2 z-40 flex -translate-y-1/2 items-center gap-1.5 rounded-l-2xl border border-r-0 border-[#FF2E4C]/50 bg-gradient-to-b from-[#171923] to-[#0B0C11] py-3 pl-2.5 pr-2 font-mono text-[10px] font-bold text-zinc-100 shadow-[0_0_24px_rgba(255,46,76,0.35)] backdrop-blur-xl transition-all hover:border-[#FF2E4C]"
           >
             <ChevronLeft className="h-3.5 w-3.5 text-[#FF2E4C]" aria-hidden="true" />
             <div className="flex flex-col items-end leading-tight tabular-nums">
-              <span>{telemetry.fps} FPS</span>
-              <span className="text-[9px] text-sky-400">{telemetry.touchPollingHz}Hz</span>
+              <span className="text-emerald-400">{telemetry.fps} FPS</span>
+              <span className="text-[9px] text-sky-400">{telemetry.pingMs}ms</span>
             </div>
           </button>
         )}
@@ -838,6 +930,8 @@ export default function App() {
             onChangeTouchRateTier={handleChangeTouchRateTier}
             gpuScaleTier={gpuScaleTier}
             onChangeGpuScaleTier={handleChangeGpuScaleTier}
+            spoofProfile={spoofProfile}
+            onChangeSpoofProfile={handleChangeSpoofProfile}
             botTargetZone={botTargetZone}
             onChangeBotTargetZone={handleChangeBotTargetZone}
             thermalGuard={thermalGuard}
@@ -860,10 +954,15 @@ export default function App() {
             onChangeMacroLevel={handleChangeMacroLevel}
             weaponType={weaponType}
             onChangeWeaponType={handleChangeWeaponType}
+            multiComboEnabled={multiComboEnabled}
+            onToggleMultiCombo={() => setMultiComboEnabled((v) => !v)}
+            multiComboDelayMs={multiComboDelayMs}
+            onChangeMultiComboDelayMs={setMultiComboDelayMs}
             onLaunchFreeFire={handleLaunchFreeFire}
             onResetSession={handleResetAllSession}
             onInstantBoost={() => handleRunBoost(activeHudGame.packageName)}
             fps={telemetry.fps}
+            pingMs={telemetry.pingMs}
             touchPollingHz={telemetry.touchPollingHz}
             lockStrength={currentPrecisionLock}
           />

@@ -114,9 +114,9 @@
             android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
-            <Button android:id="@+id/btnDeckOneTap" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="1-TAP" android:textSize="10sp" />
-            <Button android:id="@+id/btnDeckSmg" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="SMG" android:textSize="10sp" />
-            <Button android:id="@+id/btnDeckPocoM7" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:backgroundTint="#181A22" android:padding="0dp" android:text="POCO M7" android:textColor="#F4F4F5" android:textSize="9sp" />
+            <Button android:id="@+id/btnDeckHybrid" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="HYBRID" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckOneTap" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="1-TAP" android:textSize="9sp" />
+            <Button android:id="@+id/btnDeckSmg" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:padding="0dp" android:text="SMG" android:textSize="9sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -125,7 +125,18 @@
             android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
-            <Button android:id="@+id/btnDeckGpuScale" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="GPU:0.75x" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckPrimePro" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:backgroundTint="#181A22" android:padding="0dp" android:text="PRIME" android:textColor="#F4F4F5" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckSpoof" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="SPOOF:OFF" android:textSize="9sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnDeckCombo" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:padding="0dp" android:text="COMBO:OFF" android:textSize="9sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnDeckGpuScale" android:layout_width="0dp" android:layout_height="30dp" android:layout_marginEnd="3dp" android:layout_weight="1" android:padding="0dp" android:text="GPU:0.50x" android:textSize="9sp" android:textStyle="bold" />
             <Button android:id="@+id/btnDeckZeroLag" android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:backgroundTint="#10B981" android:padding="0dp" android:text="0-LAG PC" android:textColor="#07070A" android:textSize="9sp" android:textStyle="bold" />
         </LinearLayout>
 
